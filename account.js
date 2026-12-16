@@ -1,7 +1,7 @@
 // =======================================================
 // WEBSITE NAME (NICKNAME)
 // =======================================================
-var website_name = "Alok TopUp";
+var website_name = "Zamidar TopUp";
 
 // =======================================================
 // TELEGRAM CHANNEL LINK
@@ -21,7 +21,7 @@ var youtube_channel_link = "https://t.me/aloktopup2";
 // =======================================================
 // NOTIFICATION TEXT
 // =======================================================
-var notification_text = `Alok TopUp-এ স্বাগতম!
+var notification_text = `Zamidar TopUp-এ স্বাগতম!
 সবথেকে কম দামে টপআপ করার জন্য সেরা ওয়েবসাইট
 ১০০% বিশ্বস্ত ও দ্রুত ডেলিভারিতে
 অর্ডার করুন নিশ্চিন্তে ♥️`;
