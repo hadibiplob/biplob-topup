@@ -2227,7 +2227,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     avatar: ''                // প্রোফাইল ছবির লিংক (ফাঁকা থাকলে ডিফল্ট আইকন)
   };
   var LOGIN_URL = '#login';
-  var LOGOUT_URL = '#';
+  var LOGOUT_URL = '/auth/logout';
 
   var panel = document.getElementById('accPanel');
   var navLinks = [].slice.call(document.querySelectorAll('nav.nav a'));
@@ -3278,7 +3278,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // Google লগইন সিস্টেম যুক্ত করলে এখানে আপনার লিংক বসান (যেমন: '/auth/google')
-  var GOOGLE_LOGIN_URL = '#';
+  var GOOGLE_LOGIN_URL = '/auth/google';
   var panel=document.getElementById('accPanel');
   function sync(){
     if(location.hash==='#login'){
@@ -3291,6 +3291,16 @@ setInterval(fetchFreshAccountConfig, 15000);
     if(GOOGLE_LOGIN_URL && GOOGLE_LOGIN_URL!=='#') location.href=GOOGLE_LOGIN_URL;
     else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনও যুক্ত করা হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
   };
+  // লগইন থাকলে প্রোফাইলে নাম/ছবি দেখানো
+  fetch('/api/me').then(function(r){return r.json();}).then(function(d){
+    if(d && d.user){
+      if(typeof window.setProfile==='function') window.setProfile({loggedIn:true,name:d.user.name||'',email:d.user.email||'',avatar:d.user.picture||'',balance:0,orders:0,codes:0,verified:true});
+      var n=document.getElementById('accName'); if(n) n.textContent='Hi, '+(d.user.name||'');
+      var m=document.getElementById('accMail'); if(m) m.textContent=d.user.email||'';
+      if(d.user.picture){ var box=document.getElementById('accAv'); if(box){ box.innerHTML=''; var im=document.createElement('img'); im.src=d.user.picture; im.alt='Profile'; box.appendChild(im); } }
+      var lo=document.getElementById('accLo'); if(lo){ lo.querySelector('span').textContent='Logout'; lo.onclick=function(){ location.href='/auth/logout'; }; }
+    }
+  }).catch(function(){});
   window.addEventListener('hashchange',sync); sync();
 })();
 </script>

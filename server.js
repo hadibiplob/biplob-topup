@@ -551,6 +551,55 @@ function isAuthed(req) {
   return checkToken(h.startsWith('Bearer ') ? h.slice(7).trim() : '');
 }
 
+
+// ===== Google OAuth login (customer) =====
+function googleEnv(name){ const v=(process.env[name]||'').trim(); return (v && v!=='FF') ? v : ''; }
+const GOOGLE_ID = googleEnv('GOOGLE_ID') || googleEnv('GOOGLE-ID');
+const GOOGLE_SECRET = googleEnv('GOOGLE_SECRET') || googleEnv('GOOGLE-SECRET');
+const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI || 'https://biplob-topup.onrender.com/auth/google/callback').trim();
+const USER_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
+const USER_SECRET = crypto.createHash('sha256').update('ffx-user-session:' + (GOOGLE_SECRET || ADMIN_PASSWORD || 'dev-only')).digest();
+function b64url(buf){ return Buffer.from(buf).toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+function unb64url(str){ return Buffer.from(String(str).replace(/-/g,'+').replace(/_/g,'/'), 'base64'); }
+function parseCookies(req){ const out={}; String(req.headers.cookie||'').split(';').forEach(function(part){ const i=part.indexOf('='); if(i>0) out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim()); }); return out; }
+function cookieFlags(req, maxAge){ const secure = (req.headers['x-forwarded-proto']==='https') || process.env.NODE_ENV==='production'; return '; Path=/; HttpOnly; SameSite=Lax; Max-Age='+maxAge+(secure?'; Secure':''); }
+function signUserSession(user){ const payload=b64url(JSON.stringify({u:user, exp:Date.now()+USER_SESSION_MS})); const sig=b64url(crypto.createHmac('sha256',USER_SECRET).update(payload).digest()); return payload+'.'+sig; }
+function currentUser(req){ try{ const t=parseCookies(req).ffx_user||''; const parts=t.split('.'); if(parts.length!==2) return null; const expect=b64url(crypto.createHmac('sha256',USER_SECRET).update(parts[0]).digest()); if(!safeEq(parts[1],expect)) return null; const data=JSON.parse(unb64url(parts[0]).toString('utf8')); if(!data.exp || data.exp<Date.now() || !data.u) return null; return data.u; }catch(e){ return null; } }
+function redirect(res, location, extraHeaders){ const h=Object.assign({'Location':location,'Cache-Control':'no-store'}, extraHeaders||{}); res.writeHead(302,h); res.end(); }
+function googleNotConfigured(res){ res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}); res.end('<meta charset="utf-8"><p>Google লগইন এখনও সেট করা হয়নি।</p><p><a href="/">হোমে ফিরুন</a></p>'); }
+async function handleGoogleAuth(req,res,pathname,query){
+  if(pathname==='/auth/logout'){ return redirect(res,'/',{'Set-Cookie':'ffx_user='+cookieFlags(req,0)}); }
+  if(!GOOGLE_ID || !GOOGLE_SECRET) return googleNotConfigured(res);
+  if(pathname==='/auth/google'){
+    const state=crypto.randomBytes(24).toString('hex');
+    const params=new URLSearchParams({client_id:GOOGLE_ID, redirect_uri:GOOGLE_REDIRECT_URI, response_type:'code', scope:'openid email profile', state:state, prompt:'select_account'});
+    return redirect(res,'https://accounts.google.com/o/oauth2/v2/auth?'+params.toString(),{'Set-Cookie':'ffx_oauth_state='+state+cookieFlags(req,600)});
+  }
+  if(pathname==='/auth/google/callback'){
+    const cookies=parseCookies(req);
+    const clearState='ffx_oauth_state='+cookieFlags(req,0);
+    if(query.get('error') || !query.get('code') || !cookies.ffx_oauth_state || !safeEq(query.get('state')||'', cookies.ffx_oauth_state)){
+      return redirect(res,'/#login',{'Set-Cookie':clearState});
+    }
+    try{
+      const tokenRes=await fetch('https://oauth2.googleapis.com/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({code:query.get('code'),client_id:GOOGLE_ID,client_secret:GOOGLE_SECRET,redirect_uri:GOOGLE_REDIRECT_URI,grant_type:'authorization_code'})});
+      if(!tokenRes.ok) throw new Error('token_exchange_failed');
+      const token=await tokenRes.json();
+      if(!token.access_token) throw new Error('no_access_token');
+      const infoRes=await fetch('https://openidconnect.googleapis.com/v1/userinfo',{headers:{'Authorization':'Bearer '+token.access_token}});
+      if(!infoRes.ok) throw new Error('userinfo_failed');
+      const info=await infoRes.json();
+      const user={sub:String(info.sub||''),name:String(info.name||'').slice(0,120),email:String(info.email||'').slice(0,200),picture:String(info.picture||'').slice(0,500)};
+      if(!user.sub) throw new Error('no_sub');
+      const session=signUserSession(user);
+      return redirect(res,'/',{'Set-Cookie':['ffx_user='+encodeURIComponent(session)+cookieFlags(req,Math.floor(USER_SESSION_MS/1000)),clearState]});
+    }catch(e){
+      return redirect(res,'/#login',{'Set-Cookie':clearState});
+    }
+  }
+  res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'}); res.end('404 Not Found');
+}
+
 const LOCK_MS = 15 * 60 * 1000;
 const fails = new Map();
 let globalFails = { n: 0, first: Date.now() };
@@ -660,6 +709,10 @@ async function handleApi(req, res, pathname) {
       recordFail(ip);
       await new Promise(function (r) { setTimeout(r, 500); });
       return sendJson(res, 401, { error: 'পাসওয়ার্ড ঠিক নেই' });
+    }
+
+    if (req.method === 'GET' && pathname === '/api/me') {
+      return sendJson(res, 200, { user: currentUser(req) });
     }
 
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
@@ -829,6 +882,11 @@ function handle(req, res) {
   } catch (e) {
     res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('400 Bad Request');
+  }
+
+  if (pathname.startsWith('/auth/')) {
+    let query; try { query = new URL(req.url, 'http://localhost').searchParams; } catch (e) { query = new URLSearchParams(); }
+    return handleGoogleAuth(req, res, pathname, query);
   }
 
   if (pathname.startsWith('/api/')) {
