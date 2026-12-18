@@ -869,6 +869,69 @@ async function handleApi(req, res, pathname) {
   }
 }
 
+function sendInfoPage(res, title, bodyHtml) {
+  const html = '<!DOCTYPE html><html lang="bn"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>' + title + ' - Zamidar TopUp</title>' +
+    '<style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#eef4ff;color:#10233f}' +
+    'header{background:linear-gradient(135deg,#0b3d91,#1e6fd9);color:#fff;padding:28px 20px;text-align:center}' +
+    'header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.9}' +
+    'main{max-width:760px;margin:24px auto;padding:0 16px 40px}' +
+    '.card{background:#fff;border-radius:16px;padding:24px;box-shadow:0 4px 20px rgba(11,61,145,.12)}' +
+    'h2{color:#0b3d91;font-size:18px;margin:22px 0 8px}h2:first-child{margin-top:0}' +
+    'p,li{line-height:1.7;font-size:15px}a{color:#1e6fd9}' +
+    '.back{display:inline-block;margin-top:20px;background:#1e6fd9;color:#fff;text-decoration:none;padding:10px 18px;border-radius:999px}' +
+    '</style></head><body><header><h1>Zamidar TopUp</h1><p>' + title + '</p></header>' +
+    '<main><div class="card">' + bodyHtml +
+    '<a class="back" href="/">← হোমে ফিরুন (Back to Home)</a>' +
+    '</div></main></body></html>';
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+  res.end(html);
+}
+
+function sendPrivacy(res) {
+  sendInfoPage(res, 'Privacy Policy',
+    '<h2>আমরা কী তথ্য নিই (What we collect)</h2>' +
+    '<p>Google দিয়ে লগইন করলে আমরা শুধু আপনার <b>নাম, ইমেইল ঠিকানা ও প্রোফাইল ছবি</b> পাই। ' +
+    'When you sign in with Google, we receive only your name, email address and profile picture.</p>' +
+    '<p>আমরা আপনার Google <b>পাসওয়ার্ড কখনোই পাই না বা সংগ্রহ করি না</b>। ' +
+    'We never receive or collect your Google password.</p>' +
+    '<h2>তথ্য কেন ব্যবহার হয় (How we use it)</h2>' +
+    '<ul><li>আপনার অ্যাকাউন্ট চেনার জন্য (to identify your account)</li>' +
+    '<li>আপনার দেওয়া Game UID ও অর্ডারের তথ্য শুধু টপ-আপ ডেলিভারি দেওয়ার জন্য ব্যবহার হয় ' +
+    '(your Game UID and order details are used only to deliver your top-up)</li>' +
+    '<li>bKash/Nagad পেমেন্ট যাচাইয়ের জন্য Transaction ID ব্যবহার হয় ' +
+    '(payment Transaction IDs are used to verify bKash/Nagad payments)</li></ul>' +
+    '<h2>তথ্য বিক্রি হয় না (No data selling)</h2>' +
+    '<p>আমরা আপনার ব্যক্তিগত তথ্য কারো কাছে বিক্রি বা ভাড়া দিই না। ' +
+    'We do not sell or rent your personal information to anyone.</p>' +
+    '<h2>Cookies</h2>' +
+    '<p>লগইন সেশন মনে রাখার জন্য একটি cookie ব্যবহার হয়, যাতে বারবার লগইন করতে না হয়। ' +
+    'We use a cookie to keep you signed in.</p>' +
+    '<h2>যোগাযোগ (Contact)</h2>' +
+    '<p>কোনো প্রশ্ন থাকলে Telegram-এ যোগাযোগ করুন: ' +
+    '<a href="https://t.me/aloktopup2">https://t.me/aloktopup2</a></p>');
+}
+
+function sendTerms(res) {
+  sendInfoPage(res, 'Terms of Service',
+    '<h2>সেবা সম্পর্কে (About the service)</h2>' +
+    '<p>Zamidar TopUp থেকে Free Fire ডায়মন্ড ও প্যাকেজ কেনা যায়। অর্ডারের সময় সঠিক Game UID দেওয়া ক্রেতার দায়িত্ব। ' +
+    'Zamidar TopUp sells Free Fire diamonds and packages. Providing the correct Game UID is the buyer\'s responsibility.</p>' +
+    '<h2>ভুল UID (Wrong UID)</h2>' +
+    '<p>ভুল UID দিলে ডায়মন্ড অন্য অ্যাকাউন্টে চলে যেতে পারে এবং তা ফেরত আনা সম্ভব নয় — এর দায় Zamidar TopUp নেবে না। ' +
+    'অর্ডারের আগে UID ও ইন-গেম নাম ভালো করে মিলিয়ে নিন। ' +
+    'Top-ups sent to a wrong UID cannot be recovered and are not our responsibility. Please double-check your UID and in-game name before ordering.</p>' +
+    '<h2>রিফান্ড (Refund)</h2>' +
+    '<p>আমাদের দিক থেকে ডেলিভারি ব্যর্থ হলে (ডায়মন্ড না পৌঁছালে) পুরো টাকা ফেরত দেওয়া হবে অথবা আবার ডেলিভারি দেওয়া হবে। ' +
+    'If delivery fails from our side, you will receive a full refund or a re-delivery.</p>' +
+    '<h2>পেমেন্ট (Payment)</h2>' +
+    '<p>bKash/Nagad-এ পেমেন্ট করে সঠিক Transaction ID দিতে হবে। ভুল Transaction ID দিলে অর্ডার দেরি হতে পারে। ' +
+    'Please provide the correct bKash/Nagad Transaction ID after payment.</p>' +
+    '<h2>যোগাযোগ (Contact)</h2>' +
+    '<p>সাহায্যের জন্য Telegram: <a href="https://t.me/aloktopup2">https://t.me/aloktopup2</a></p>');
+}
+
 const server = http.createServer((req, res) => {
   ready.then(function () { handle(req, res); }).catch(function () {
     try { res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('500 Internal Server Error'); } catch (e) {}
@@ -891,6 +954,14 @@ function handle(req, res) {
 
   if (pathname.startsWith('/api/')) {
     return handleApi(req, res, pathname);
+  }
+
+  if (req.method === 'GET' && (pathname === '/privacy' || pathname === '/privacy/')) {
+    return sendPrivacy(res);
+  }
+
+  if (req.method === 'GET' && (pathname === '/terms' || pathname === '/terms/')) {
+    return sendTerms(res);
   }
 
   if (pathname === '/admin' || pathname === '/admin/') {
