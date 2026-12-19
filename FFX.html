@@ -909,6 +909,39 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .lg-help p{margin-top:3px;font-size:14px;color:var(--mu)}
 .lg-help .vb{width:19px;height:19px}
 @media(max-width:360px){.lg-hero h1{font-size:33px}.lg-emb{transform:scale(.82);right:6px}.lg-hero p{max-width:54%}}
+
+/* ===== PAYMENT UI v2 (step-by-step) ===== */
+.am-step{display:flex;align-items:center;gap:10px;margin:20px 0 10px;font-size:15px;font-weight:800;color:#1e3a8a}
+.am-step .sn{width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;display:grid;place-items:center;font-size:13px;flex-shrink:0}
+.pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pay-card{position:relative;display:flex;align-items:center;gap:10px;padding:14px 12px;border-radius:16px;border:2px solid var(--bd);background:#fff;font-family:inherit;font-size:16px;font-weight:800;color:var(--tx);cursor:pointer;text-align:left;transition:.15s}
+.pay-card .dot{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;font-size:17px;font-weight:900;flex-shrink:0}
+.pay-card[data-m="bkash"] .dot{background:linear-gradient(135deg,#f06292,#e2136e)}
+.pay-card[data-m="nagad"] .dot{background:linear-gradient(135deg,#ffb74d,#f36c21)}
+.pay-card[data-m="rocket"] .dot{background:linear-gradient(135deg,#ba68c8,#8c3494)}
+.pay-card[data-m="upay"] .dot{background:linear-gradient(135deg,#42a5f5,#0b5cab)}
+.pay-card.on{border-color:var(--v);background:#eff6ff;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.pay-card.on:after{content:"✓";position:absolute;top:-8px;right:-6px;width:22px;height:22px;border-radius:50%;background:var(--v);color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;border:2px solid #fff}
+.pay-numbox{padding:16px;border-radius:18px;background:#eff6ff;border:1.5px dashed #93c5fd;text-align:center}
+.pay-numbox .ins{font-size:14px;font-weight:700;color:#1e3a8a;line-height:1.6}
+.pay-numbox .num{margin:8px 0;font-size:30px;font-weight:900;letter-spacing:1px;color:#0b1a4a;word-break:break-all}
+.pay-copy{display:inline-flex;align-items:center;gap:8px;padding:11px 26px;border:0;border-radius:12px;background:var(--g);color:#fff;font-family:inherit;font-size:15px;font-weight:800;cursor:pointer;box-shadow:0 10px 20px -10px rgba(37,99,235,.9)}
+.pay-note{margin-top:12px;font-size:13.5px;line-height:1.7;color:#475569}
+.fld-lbl{display:block;margin:12px 0 6px;font-size:13.5px;font-weight:800;color:#334155}
+.ord-modal{position:fixed;inset:0;z-index:130;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(10,22,55,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.ord-modal.show{display:flex}
+.ord-sheet{width:min(100%,480px);max-height:92vh;overflow-y:auto;background:#fff;border-radius:24px;padding:20px 18px;box-shadow:0 30px 80px -10px rgba(0,0,0,.55)}
+.ord-sheet h3{font-size:19px;font-weight:900;color:#0b1a4a}
+.ord-pkg{margin-top:6px;padding:12px 14px;border-radius:14px;background:#eff6ff;border:1px solid #bfdbfe;font-weight:800;color:#1e3a8a}
+.ord-x{float:right;width:34px;height:34px;border:0;border-radius:50%;background:#e8f0ff;color:var(--v);font-size:17px;font-weight:800;cursor:pointer}
+.pay-choice{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pay-choice button{padding:16px 8px;border-radius:16px;border:2px solid var(--bd);background:#fff;font-family:inherit;font-size:15px;font-weight:800;color:var(--tx);cursor:pointer;line-height:1.5}
+.pay-choice button small{display:block;font-size:12px;font-weight:600;color:var(--mu)}
+.pay-choice button.on{border-color:var(--v);background:#eff6ff;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.ord-name{display:none;margin-top:10px;padding:11px 14px;border-radius:12px;font-size:14px;font-weight:700}
+.ord-name.ok{display:block;background:#ecfdf3;color:#067647;border:1px solid #abefc6}
+.ord-name.err{display:block;background:#fef3f2;color:#b42318;border:1px solid #fecdca}
+.ord-name.wait{display:block;background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe}
 </style>
 </head>
 <body>
@@ -1029,11 +1062,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1102,11 +1135,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid" id="uidPo">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1187,11 +1220,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid" id="wmPo">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1269,11 +1302,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid" id="wlPo">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1354,11 +1387,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid" id="luPo">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1441,11 +1474,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <div class="po-grid" id="inPo">
         <div role="button" tabindex="0" class="po on" data-pay="Wallet Pay">
           <div class="pbx"><img src="wallet.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Wallet Pay</div>
+          <div class="pft">ওয়ালেট ব্যালেন্স</div>
         </div>
-        <div role="button" tabindex="0" class="po" data-pay="Instant Pay">
+        <div role="button" tabindex="0" class="po" data-pay="Direct Pay">
           <div class="pbx"><img src="andmoney.jpg" alt="" onerror="this.style.display='none'"></div>
-          <div class="pft">Instant Pay</div>
+          <div class="pft">সরাসরি পেমেন্ট</div>
         </div>
       </div>
 
@@ -1575,35 +1608,53 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 <!-- ADD MONEY PAGE -->
 <main class="wrap" id="amView" hidden>
   <section class="am-card">
-    <div class="am-row"><span class="am-chip"></span><span class="am-tag"><svg class="i"><use href="#bolt"/></svg>Instant &amp; Secure</span></div>
+    <div class="am-row"><span class="am-chip"></span><span class="am-tag"><svg class="i"><use href="#bolt"/></svg>নিরাপদ ওয়ালেট</span></div>
     <div class="am-lb">Wallet Balance</div>
     <div class="am-bal"><span id="amBal">0</span><small>৳</small></div>
     <div class="am-ow"><span data-site-name>Nickname</span> Wallet</div>
   </section>
 
   <section class="am-box">
-    <div class="am-h"><span class="ic"><svg class="i"><use href="#wal"/></svg></span><span><b>Add Money</b><small>কত টাকা যোগ করতে চান লিখুন</small></span></div>
-    <div class="am-in"><span class="tk">৳</span><input id="amInp" type="text" inputmode="numeric" autocomplete="off" placeholder="Enter amount" maxlength="6"></div>
+    <div class="am-h"><span class="ic"><svg class="i"><use href="#wal"/></svg></span><span><b>Add Money</b><small>ধাপে ধাপে টাকা যোগ করুন</small></span></div>
+
+    <div class="am-step"><span class="sn">১</span>কত টাকা যোগ করবেন?</div>
+    <div class="am-in"><span class="tk">৳</span><input id="amInp" type="text" inputmode="numeric" autocomplete="off" placeholder="টাকার পরিমাণ লিখুন" maxlength="6"></div>
     <div class="am-qk" id="amQk">
       <button type="button" data-v="50">৳ 50</button><button type="button" data-v="100">৳ 100</button><button type="button" data-v="200">৳ 200</button>
       <button type="button" data-v="500">৳ 500</button><button type="button" data-v="1000">৳ 1000</button><button type="button" data-v="2000">৳ 2000</button>
     </div>
-    <div class="am-ok"><svg class="i"><use href="#chk"/></svg>টাকা সরাসরি আপনার ওয়ালেটে যোগ হবে</div>
-    <div class="am-lg" id="amLg"><svg class="i"><use href="#user"/></svg>টাকা যোগ করতে আগে লগইন করুন</div>
-    <button class="am-go" type="button" id="amGo"><svg class="i"><use href="#shield"/></svg><span id="amGoTx">Add Money Securely</span><svg class="i"><use href="#arr"/></svg></button>
-  </section>
 
-  <section class="am-att">
-    <div class="t"><i><svg class="i"><use href="#warn"/></svg></i><b>Attention</b></div>
-    <p>বিকাশ, নগদ কিংবা QR কোডে টাকা পাঠানোর আগে অবশ্যই নম্বরটি ভালোভাবে যাচাই করে নিন। কারণ প্রতি ঘণ্টায় নম্বর পরিবর্তন হয়।</p>
+    <div class="am-step"><span class="sn">২</span>কোন মাধ্যমে টাকা পাঠাবেন?</div>
+    <div class="pay-grid" id="amMethods">
+      <button type="button" class="pay-card on" data-m="bkash"><span class="dot">বি</span>bKash</button>
+      <button type="button" class="pay-card" data-m="nagad"><span class="dot">ন</span>Nagad</button>
+      <button type="button" class="pay-card" data-m="rocket"><span class="dot">র</span>Rocket</button>
+      <button type="button" class="pay-card" data-m="upay"><span class="dot">উ</span>Upay</button>
+    </div>
+
+    <div class="am-step"><span class="sn">৩</span>এই নম্বরে Send Money করুন</div>
+    <div class="pay-numbox">
+      <div class="ins" id="amPayIns">নিচের bKash নম্বরে <b>Send Money</b> করুন</div>
+      <div class="num" id="amPayNum">—</div>
+      <button type="button" class="pay-copy" id="amCopy">নম্বর কপি করুন</button>
+      <div class="pay-note">টাকা পাঠানোর পর নিচে আপনার নম্বর আর Transaction ID দিন।<br>আমরা যাচাই করে অনুমোদন দিলে ব্যালেন্স যোগ হবে।</div>
+    </div>
+
+    <div class="am-step"><span class="sn">৪</span>পাঠানোর তথ্য দিন</div>
+    <label class="fld-lbl" for="amSender">যে নম্বর থেকে টাকা পাঠিয়েছেন</label>
+    <input id="amSender" class="inp" inputmode="numeric" autocomplete="off" placeholder="01XXXXXXXXX" maxlength="11">
+    <label class="fld-lbl" for="amTrx">Transaction ID</label>
+    <input id="amTrx" class="inp" autocomplete="off" placeholder="যেমন: 9HX7K2LMNP" maxlength="20">
+
+    <div class="am-lg" id="amLg"><svg class="i"><use href="#user"/></svg>টাকা যোগ করতে আগে লগইন করুন</div>
+    <button class="am-go" type="button" id="amGo"><svg class="i"><use href="#shield"/></svg><span id="amGoTx">অনুরোধ পাঠান</span><svg class="i"><use href="#arr"/></svg></button>
   </section>
 
   <section class="am-st">
-    <div><i><svg class="i"><use href="#bolt"/></svg></i><b>Instant</b><small>Quick balance update</small></div>
-    <div><i><svg class="i"><use href="#shield"/></svg></i><b>Secure</b><small>Protected payment</small></div>
-    <div><i><svg class="i"><use href="#head"/></svg></i><b>Support</b><small>Help when needed</small></div>
+    <div><i><svg class="i"><use href="#chk"/></svg></i><b>যাচাই করে যোগ</b><small>অনুমোদনের পর ব্যালেন্স</small></div>
+    <div><i><svg class="i"><use href="#shield"/></svg></i><b>নিরাপদ</b><small>একই TrxID দুইবার চলবে না</small></div>
+    <div><i><svg class="i"><use href="#head"/></svg></i><b>সাপোর্ট</b><small>সমস্যায় Telegram</small></div>
   </section>
-  <div class="am-sf"><i><svg class="i"><use href="#chk"/></svg></i><span><b>100% Safe &amp; Secure</b><small>Your payment is encrypted and handled through trusted payment partners.</small></span></div>
   <a class="am-tut" href="#" data-link="youtube-channel"><i><svg class="f"><use href="#yt"/></svg></i><span><b>কিভাবে টাকা অ্যাড করবেন?</b><small>ভিডিও টিউটোরিয়াল দেখুন</small></span><svg class="i go"><use href="#arr"/></svg></a>
 </main>
 
@@ -1616,7 +1667,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <p>Fast, secure and simple access to your <span data-site-name style="display:inline;background:none;-webkit-text-fill-color:#fff;color:#fff;animation:none;font-weight:800">Nickname</span> account.</p>
     <div class="lg-chips">
       <span><svg class="i"><use href="#shield"/></svg>100% Safe</span>
-      <span><svg class="i"><use href="#bolt"/></svg>Instant</span>
+      <span><svg class="i"><use href="#bolt"/></svg>সহজ</span>
     </div>
     <div class="lg-emb">
       <i class="r"></i><i class="r r2"></i>
@@ -1637,7 +1688,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <span class="go"><svg class="i"><use href="#arr"/></svg></span>
     </button>
     <div class="lg-ft">
-      <div class="f"><i><svg class="i"><use href="#bolt"/></svg></i><b>Fast</b><small>Instant access</small></div>
+      <div class="f"><i><svg class="i"><use href="#bolt"/></svg></i><b>Fast</b><small>সহজ ব্যবহার</small></div>
       <div class="f"><i><svg class="i"><use href="#chk"/></svg></i><b>Secure</b><small>Safe login</small></div>
       <div class="f"><i><svg class="i"><use href="#shield"/></svg></i><b>Trusted</b><small>Easy &amp; reliable</small></div>
     </div>
@@ -3324,7 +3375,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   };
   function ui(){
     $('amLg').style.display=loggedIn?'none':'flex';
-    $('amGoTx').textContent=loggedIn?'Add Money Securely':'Login';
+    $('amGoTx').textContent=loggedIn?'অনুরোধ পাঠান':'Login';
   }
   ui();
 
@@ -3353,75 +3404,166 @@ setInterval(fetchFreshAccountConfig, 15000);
 <script>
 (function(){
   function el(id){return document.getElementById(id);}
-  function toast2(m){ var t=el('toast'); if(t){t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},3200);} else alert(m); }
+  function toast2(m){ var t=el('toast'); if(t){t.textContent=m;t.classList.add('show');clearTimeout(toast2.t);toast2.t=setTimeout(function(){t.classList.remove('show');},3600);} else alert(m); }
   function api(path,opts){ return fetch(path,opts).then(function(r){return r.json().then(function(d){ if(!r.ok) throw new Error(d.error||'সমস্যা হয়েছে'); return d; });}); }
+  var METHODS={bkash:'bKash',nagad:'Nagad',rocket:'Rocket',upay:'Upay'};
   var numbers={};
-  function numText(){ var s=[]; if(numbers.bkash)s.push('bKash: '+numbers.bkash); if(numbers.nagad)s.push('Nagad: '+numbers.nagad); if(numbers.rocket)s.push('Rocket: '+numbers.rocket); return s.length?s.join(' · '):'পেমেন্ট নম্বর শীঘ্রই দেওয়া হবে'; }
+  function copyNum(num,btn){
+    if(!num){ toast2('এই মাধ্যমের নম্বর এখনো দেওয়া হয়নি'); return; }
+    function done(){ var old=btn.textContent; btn.textContent='কপি হয়েছে ✓'; setTimeout(function(){btn.textContent=old;},1600); }
+    function fb(){ var ta=document.createElement('textarea'); ta.value=num; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');}catch(e){} document.body.removeChild(ta); done(); }
+    if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(num).then(done,fb); } else fb();
+  }
   function refreshWallet(){
     return api('/api/wallet').then(function(d){
       numbers=d.numbers||numbers;
       if(el('amBal')) el('amBal').textContent=d.balance;
       document.querySelectorAll('.wallet b,.wallet span').forEach(function(n){ if(/^\d/.test(n.textContent)) n.textContent=d.balance+'৳'; });
-      if(el('payNums')) el('payNums').textContent=numText();
+      paintAm(); paintOrdNum();
       return d;
     }).catch(function(){});
   }
-  // --- Add Money extra fields ---
+  // ---------- Add Money (step-by-step) ----------
+  var amMethod='bkash';
+  function paintAm(){
+    document.querySelectorAll('#amMethods .pay-card').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-m')===amMethod); });
+    if(el('amPayIns')) el('amPayIns').innerHTML='নিচের '+METHODS[amMethod]+' নম্বরে <b>Send Money</b> করুন';
+    if(el('amPayNum')) el('amPayNum').textContent=numbers[amMethod]||'নম্বর শীঘ্রই দেওয়া হবে';
+  }
+  document.querySelectorAll('#amMethods .pay-card').forEach(function(b){
+    b.onclick=function(){ amMethod=b.getAttribute('data-m'); paintAm(); };
+  });
+  if(el('amCopy')) el('amCopy').onclick=function(){ copyNum(numbers[amMethod],this); };
   var amGo=el('amGo');
-  if(amGo && !el('amMethod')){
-    var box=document.createElement('div');
-    box.innerHTML='<p id="payNums" style="margin:10px 0;font-weight:700"></p>'
-      +'<select id="amMethod" class="inp" style="margin-bottom:10px"><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option></select>'
-      +'<input id="amSender" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="যে নম্বর থেকে টাকা পাঠিয়েছেন">'
-      +'<input id="amTrx" class="inp" placeholder="Transaction ID">';
-    amGo.parentNode.insertBefore(box,amGo);
+  if(amGo){
     amGo.onclick=function(){
       var amount=Number((el('amInp')||{}).value||0);
-      api('/api/add-money',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:el('amMethod').value,amount:amount,senderNumber:el('amSender').value,trxId:el('amTrx').value})})
-        .then(function(d){ toast2(d.message); refreshWallet(); })
-        .catch(function(e){ toast2(e.message); });
+      if(!amount||amount<10){ toast2('কমপক্ষে ১০ টাকা লিখুন'); if(el('amInp'))el('amInp').focus(); return; }
+      if(!numbers[amMethod]){ toast2('এই মাধ্যমের নম্বর এখনো দেওয়া হয়নি, অন্য মাধ্যম বেছে নিন'); return; }
+      amGo.disabled=true;
+      api('/api/add-money',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:amMethod,amount:amount,senderNumber:el('amSender').value,trxId:el('amTrx').value})})
+        .then(function(d){ toast2(d.message); el('amTrx').value=''; refreshWallet(); })
+        .catch(function(e){ toast2(e.message); })
+        .then(function(){ amGo.disabled=false; });
     };
   }
-  // --- Order panel on package click ---
-  var selected=null;
+  // ---------- Order modal ----------
+  var selected=null, ordMethod='bkash', payWith='direct', pageUid='', pageUidInput=null;
+  var modal=document.createElement('div');
+  modal.className='ord-modal'; modal.id='orderModal';
+  modal.innerHTML='<div class="ord-sheet">'
+    +'<button type="button" class="ord-x" id="ordX" aria-label="বন্ধ করুন">✕</button>'
+    +'<h3>অর্ডার করুন</h3><div class="ord-pkg" id="ordPkg"></div>'
+    +'<div class="am-step"><span class="sn">১</span>আপনার Free Fire UID</div>'
+    +'<div id="ordUidShow" class="pay-numbox" style="font-weight:700"></div>'
+    +'<button type="button" id="ordChk" class="btn" style="margin-top:10px">গেমের নাম চেক করুন</button>'
+    +'<div class="ord-name" id="ordName"></div>'
+    +'<div class="am-step"><span class="sn">২</span>কীভাবে টাকা দেবেন?</div>'
+    +'<div class="pay-choice" id="ordChoice">'
+    +'<button type="button" data-w="direct" class="on">সরাসরি পেমেন্ট<small>Send Money করে TrxID দিন</small></button>'
+    +'<button type="button" data-w="wallet">ওয়ালেট ব্যালেন্স<small id="ordBal">ব্যালেন্স দেখা হচ্ছে…</small></button>'
+    +'</div>'
+    +'<div id="ordDirect">'
+    +'<div class="am-step"><span class="sn">৩</span>মাধ্যম বেছে নিন</div>'
+    +'<div class="pay-grid" id="ordMethods">'
+    +'<button type="button" class="pay-card on" data-m="bkash"><span class="dot">বি</span>bKash</button>'
+    +'<button type="button" class="pay-card" data-m="nagad"><span class="dot">ন</span>Nagad</button>'
+    +'<button type="button" class="pay-card" data-m="rocket"><span class="dot">র</span>Rocket</button>'
+    +'<button type="button" class="pay-card" data-m="upay"><span class="dot">উ</span>Upay</button>'
+    +'</div>'
+    +'<div class="pay-numbox" style="margin-top:12px">'
+    +'<div class="ins" id="ordPayIns"></div><div class="num" id="ordPayNum">—</div>'
+    +'<button type="button" class="pay-copy" id="ordCopy">নম্বর কপি করুন</button>'
+    +'<div class="pay-note" id="ordPayNote"></div></div>'
+    +'<label class="fld-lbl" for="ordSender">যে নম্বর থেকে টাকা পাঠিয়েছেন</label>'
+    +'<input id="ordSender" class="inp" inputmode="numeric" autocomplete="off" placeholder="01XXXXXXXXX" maxlength="11">'
+    +'<label class="fld-lbl" for="ordTrx">Transaction ID</label>'
+    +'<input id="ordTrx" class="inp" autocomplete="off" placeholder="যেমন: 9HX7K2LMNP" maxlength="20">'
+    +'</div>'
+    +'<button type="button" id="ordGo" class="btn" style="margin-top:16px;height:54px;font-size:16px">অর্ডার নিশ্চিত করুন</button>'
+    +'<div class="pay-note">পেমেন্ট যাচাই করে অনুমোদন দিলে ডেলিভারি দেওয়া হবে। UID ভুল হলে ডায়মন্ড অন্য আইডিতে যেতে পারে, তাই নাম চেক করে নিন।</div>'
+    +'<div id="myOrders" style="margin-top:14px"></div>'
+    +'</div>';
+  document.body.appendChild(modal);
+  function paintOrdNum(){
+    document.querySelectorAll('#ordMethods .pay-card').forEach(function(b){ b.classList.toggle('on',b.getAttribute('data-m')===ordMethod); });
+    if(el('ordPayIns')) el('ordPayIns').innerHTML='নিচের '+METHODS[ordMethod]+' নম্বরে <b>Send Money</b> করুন';
+    if(el('ordPayNum')) el('ordPayNum').textContent=numbers[ordMethod]||'নম্বর শীঘ্রই দেওয়া হবে';
+    if(el('ordPayNote')&&selected) el('ordPayNote').textContent='প্যাকেজের দাম ৳'+selected.price+' পাঠিয়ে নিচে তথ্য দিন।';
+  }
+  document.querySelectorAll('#ordMethods .pay-card').forEach(function(b){
+    b.onclick=function(){ ordMethod=b.getAttribute('data-m'); paintOrdNum(); };
+  });
+  el('ordCopy').onclick=function(){ copyNum(numbers[ordMethod],this); };
+  document.querySelectorAll('#ordChoice button').forEach(function(b){
+    b.onclick=function(){
+      payWith=b.getAttribute('data-w');
+      document.querySelectorAll('#ordChoice button').forEach(function(x){ x.classList.toggle('on',x===b); });
+      el('ordDirect').style.display=payWith==='wallet'?'none':'block';
+    };
+  });
+  function closeModal(){ modal.classList.remove('show'); document.body.style.overflow=''; }
+  el('ordX').onclick=closeModal;
+  modal.addEventListener('click',function(ev){ if(ev.target===modal) closeModal(); });
+  // UID name check (existing checker API)
+  var UID_API='https://auraffxserverinfocheckerapi.onrender.com/api/player?uid=';
+  el('ordChk').onclick=function(){
+    var uid=pageUid, box=el('ordName');
+    if(!/^\d{5,15}$/.test(uid)){ box.className='ord-name err'; box.textContent='সঠিক UID লিখুন'; return; }
+    box.className='ord-name wait'; box.textContent='নাম খোঁজা হচ্ছে, একটু অপেক্ষা করুন…';
+    var ctrl=('AbortController' in window)?new AbortController():null;
+    var timer=ctrl?setTimeout(function(){ctrl.abort();},60000):null;
+    fetch(UID_API+encodeURIComponent(uid),ctrl?{signal:ctrl.signal}:undefined)
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        if(timer)clearTimeout(timer);
+        var n=(d&&(d.name||(d.player&&d.player.name)||(d.raw&&d.raw.name)))||'';
+        n=String(n).trim();
+        if(n&&n!=='None'&&n!=='null'){ box.className='ord-name ok'; box.textContent='✓ গেমের নাম: '+n; }
+        else { box.className='ord-name err'; box.textContent='এই UID-র নাম পাওয়া যায়নি, UID আবার দেখে নিন'; }
+      })
+      .catch(function(){ if(timer)clearTimeout(timer); box.className='ord-name err'; box.textContent='নাম চেক করা যাচ্ছে না এখন, UID ঠিক আছে কিনা নিজে দেখে নিন'; });
+  };
+  el('ordGo').onclick=function(){
+    if(!selected) return toast2('আগে প্যাকেজ বেছে নিন');
+    var uid=pageUid;
+    if(!/^\d{5,15}$/.test(uid)){ closeModal(); toast2('আগে পেজের Player ID বক্সে সঠিক UID লিখুন'); if(pageUidInput){ pageUidInput.scrollIntoView({behavior:'smooth',block:'center'}); pageUidInput.focus(); } return; }
+    if(payWith!=='wallet'&&!numbers[ordMethod]){ toast2('এই মাধ্যমের নম্বর এখনো দেওয়া হয়নি, অন্য মাধ্যম বেছে নিন'); return; }
+    var body={packageName:selected.name,uid:uid,payWith:payWith,method:ordMethod,senderNumber:el('ordSender').value,trxId:el('ordTrx').value};
+    el('ordGo').disabled=true;
+    api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      .then(function(d){ toast2(d.message); el('ordTrx').value=''; refreshWallet(); loadOrders(); })
+      .catch(function(e){ toast2(e.message); })
+      .then(function(){ el('ordGo').disabled=false; });
+  };
   document.addEventListener('click',function(ev){
     var pk=ev.target.closest && ev.target.closest('.pk');
-    if(!pk) return;
-    selected={name:pk.getAttribute('data-name'),price:pk.getAttribute('data-price')};
-    var panel=el('orderPanel');
-    if(!panel){
-      panel=document.createElement('section'); panel.id='orderPanel'; panel.className='pv-box'; panel.style.padding='16px'; panel.style.margin='16px auto'; panel.style.maxWidth='520px';
-      panel.innerHTML='<h3 style="margin-bottom:8px">অর্ডার করুন</h3><p id="ordPkg" style="font-weight:700;margin-bottom:8px"></p>'
-        +'<p id="payNums2" style="margin-bottom:10px"></p>'
-        +'<input id="ordUid" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="Free Fire UID">'
-        +'<select id="ordPayWith" class="inp" style="margin-bottom:10px"><option value="direct">সরাসরি টাকা পাঠিয়ে (TrxID)</option><option value="wallet">ওয়ালেট ব্যালেন্স দিয়ে</option></select>'
-        +'<div id="ordDirect"><select id="ordMethod" class="inp" style="margin-bottom:10px"><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option></select>'
-        +'<input id="ordSender" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="যে নম্বর থেকে টাকা পাঠিয়েছেন">'
-        +'<input id="ordTrx" class="inp" style="margin-bottom:10px" placeholder="Transaction ID"></div>'
-        +'<button type="button" id="ordGo" class="btn">অর্ডার নিশ্চিত করুন</button><div id="myOrders" style="margin-top:14px"></div>';
-      document.body.appendChild(panel);
-      el('ordPayWith').onchange=function(){ el('ordDirect').style.display=this.value==='wallet'?'none':'block'; };
-      el('ordGo').onclick=function(){
-        if(!selected) return toast2('আগে প্যাকেজ বেছে নিন');
-        var body={packageName:selected.name,uid:el('ordUid').value,payWith:el('ordPayWith').value,method:el('ordMethod').value,senderNumber:el('ordSender').value,trxId:el('ordTrx').value};
-        api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-          .then(function(d){ toast2(d.message); refreshWallet(); loadOrders(); })
-          .catch(function(e){ toast2(e.message); });
-      };
+    if(!pk||!pk.getAttribute('data-name')) return;
+    var view=pk.closest('main'), inp=view?view.querySelector('input[id$="Inp"],input#uid'):null;
+    pageUidInput=inp;
+    pageUid=inp?inp.value.trim():'';
+    if(!/^\d{5,15}$/.test(pageUid)){
+      toast2('আগে পেজের Player ID বক্সে সঠিক UID লিখুন, তারপর প্যাকেজ বেছে নিন');
+      if(inp){ inp.scrollIntoView({behavior:'smooth',block:'center'}); inp.focus(); }
+      return;
     }
+    selected={name:pk.getAttribute('data-name'),price:pk.getAttribute('data-price')};
     el('ordPkg').textContent=selected.name+' — ৳'+selected.price;
-    if(el('payNums2')) el('payNums2').textContent=numText()+' (Send Money)';
-    panel.scrollIntoView({behavior:'smooth'});
+    el('ordUidShow').textContent='Player ID: '+pageUid;
+    el('ordName').className='ord-name'; el('ordName').textContent='';
+    paintOrdNum();
+    modal.classList.add('show'); document.body.style.overflow='hidden';
+    refreshWallet().then(function(d){ if(d&&el('ordBal')) el('ordBal').textContent='ব্যালেন্স ৳'+d.balance; });
     loadOrders();
   });
   function loadOrders(){
     var box=el('myOrders'); if(!box) return;
     api('/api/orders').then(function(d){
       box.innerHTML='<b>আমার অর্ডার</b>'+(d.orders.length?d.orders.map(function(o){return '<div style="padding:8px 0;border-top:1px solid #e5e7eb">'+o.packageName+' · UID '+o.uid+' · ৳'+o.price+' · <b>'+o.status+'</b></div>';}).join(''):'<div>এখনো অর্ডার নেই</div>');
-    }).catch(function(){});
+    }).catch(function(){ box.innerHTML=''; });
   }
-  api('/api/payment-info').then(function(d){ numbers=d.numbers||{}; if(el('payNums'))el('payNums').textContent=numText(); }).catch(function(){});
-  refreshWallet();
+  api('/api/payment-info').then(function(d){ numbers=d.numbers||{}; paintAm(); paintOrdNum(); }).catch(function(){});
+  paintAm(); paintOrdNum(); refreshWallet();
 })();
 </script>
 </body>

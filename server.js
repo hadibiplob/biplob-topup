@@ -700,7 +700,8 @@ function removeUpload(name) {
 const PAY_NUMBERS = {
   bkash: (process.env.PAY_BKASH || '').trim(),
   nagad: (process.env.PAY_NAGAD || '').trim(),
-  rocket: (process.env.PAY_ROCKET || '').trim()
+  rocket: (process.env.PAY_ROCKET || '').trim(),
+  upay: (process.env.PAY_UPAY || '').trim()
 };
 const LEDGER_GH_PATH = GH_DIR + '/ledger.json';
 const LEDGER_FILE = path.join(DATA_DIR, 'ledger.json');
@@ -757,7 +758,7 @@ function mutateLedger(fn) {
 function newId(prefix) { return prefix + Date.now().toString(36) + crypto.randomBytes(4).toString('hex'); }
 function cleanMethod(m) {
   m = String(m || '').trim().toLowerCase();
-  if (['bkash', 'nagad', 'rocket'].indexOf(m) === -1) throw new Error('পেমেন্ট মাধ্যম ঠিক নেই (bKash/Nagad/Rocket)');
+  if (['bkash', 'nagad', 'rocket', 'upay'].indexOf(m) === -1) throw new Error('পেমেন্ট মাধ্যম ঠিক নেই (bKash/Nagad/Rocket/Upay)');
   return m;
 }
 function cleanAmount(a) {
@@ -913,7 +914,7 @@ function adminPaymentsPage(res){
 <title>Payments - Zamidar TopUp Admin</title>
 <body style="font-family:sans-serif;max-width:720px;margin:20px auto;padding:0 14px">
 <h2>পেমেন্ট ও অর্ডার অনুমোদন</h2>
-<p>আগে নিজের bKash/Nagad-এ টাকা এসেছে কিনা আর Transaction ID মিলিয়ে দেখুন, তারপর অনুমোদন দিন।</p>
+<p>আগে নিজের bKash/Nagad/Rocket/Upay-তে টাকা এসেছে কিনা আর Transaction ID মিলিয়ে দেখুন, তারপর অনুমোদন দিন।</p>
 <input id="pw" type="password" placeholder="অ্যাডমিন পাসওয়ার্ড" style="padding:12px;width:70%">
 <button onclick="login()" style="padding:12px">লগইন</button>
 <h3>Add Money অনুরোধ</h3><div id="pays"></div>
