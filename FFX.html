@@ -3350,5 +3350,79 @@ setInterval(fetchFreshAccountConfig, 15000);
   window.addEventListener('hashchange',sync); sync();
 })();
 </script>
+<script>
+(function(){
+  function el(id){return document.getElementById(id);}
+  function toast2(m){ var t=el('toast'); if(t){t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},3200);} else alert(m); }
+  function api(path,opts){ return fetch(path,opts).then(function(r){return r.json().then(function(d){ if(!r.ok) throw new Error(d.error||'সমস্যা হয়েছে'); return d; });}); }
+  var numbers={};
+  function numText(){ var s=[]; if(numbers.bkash)s.push('bKash: '+numbers.bkash); if(numbers.nagad)s.push('Nagad: '+numbers.nagad); if(numbers.rocket)s.push('Rocket: '+numbers.rocket); return s.length?s.join(' · '):'পেমেন্ট নম্বর শীঘ্রই দেওয়া হবে'; }
+  function refreshWallet(){
+    return api('/api/wallet').then(function(d){
+      numbers=d.numbers||numbers;
+      if(el('amBal')) el('amBal').textContent=d.balance;
+      document.querySelectorAll('.wallet b,.wallet span').forEach(function(n){ if(/^\d/.test(n.textContent)) n.textContent=d.balance+'৳'; });
+      if(el('payNums')) el('payNums').textContent=numText();
+      return d;
+    }).catch(function(){});
+  }
+  // --- Add Money extra fields ---
+  var amGo=el('amGo');
+  if(amGo && !el('amMethod')){
+    var box=document.createElement('div');
+    box.innerHTML='<p id="payNums" style="margin:10px 0;font-weight:700"></p>'
+      +'<select id="amMethod" class="inp" style="margin-bottom:10px"><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option></select>'
+      +'<input id="amSender" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="যে নম্বর থেকে টাকা পাঠিয়েছেন">'
+      +'<input id="amTrx" class="inp" placeholder="Transaction ID">';
+    amGo.parentNode.insertBefore(box,amGo);
+    amGo.onclick=function(){
+      var amount=Number((el('amInp')||{}).value||0);
+      api('/api/add-money',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:el('amMethod').value,amount:amount,senderNumber:el('amSender').value,trxId:el('amTrx').value})})
+        .then(function(d){ toast2(d.message); refreshWallet(); })
+        .catch(function(e){ toast2(e.message); });
+    };
+  }
+  // --- Order panel on package click ---
+  var selected=null;
+  document.addEventListener('click',function(ev){
+    var pk=ev.target.closest && ev.target.closest('.pk');
+    if(!pk) return;
+    selected={name:pk.getAttribute('data-name'),price:pk.getAttribute('data-price')};
+    var panel=el('orderPanel');
+    if(!panel){
+      panel=document.createElement('section'); panel.id='orderPanel'; panel.className='pv-box'; panel.style.padding='16px'; panel.style.margin='16px auto'; panel.style.maxWidth='520px';
+      panel.innerHTML='<h3 style="margin-bottom:8px">অর্ডার করুন</h3><p id="ordPkg" style="font-weight:700;margin-bottom:8px"></p>'
+        +'<p id="payNums2" style="margin-bottom:10px"></p>'
+        +'<input id="ordUid" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="Free Fire UID">'
+        +'<select id="ordPayWith" class="inp" style="margin-bottom:10px"><option value="direct">সরাসরি টাকা পাঠিয়ে (TrxID)</option><option value="wallet">ওয়ালেট ব্যালেন্স দিয়ে</option></select>'
+        +'<div id="ordDirect"><select id="ordMethod" class="inp" style="margin-bottom:10px"><option value="bkash">bKash</option><option value="nagad">Nagad</option><option value="rocket">Rocket</option></select>'
+        +'<input id="ordSender" class="inp" style="margin-bottom:10px" inputmode="numeric" placeholder="যে নম্বর থেকে টাকা পাঠিয়েছেন">'
+        +'<input id="ordTrx" class="inp" style="margin-bottom:10px" placeholder="Transaction ID"></div>'
+        +'<button type="button" id="ordGo" class="btn">অর্ডার নিশ্চিত করুন</button><div id="myOrders" style="margin-top:14px"></div>';
+      document.body.appendChild(panel);
+      el('ordPayWith').onchange=function(){ el('ordDirect').style.display=this.value==='wallet'?'none':'block'; };
+      el('ordGo').onclick=function(){
+        if(!selected) return toast2('আগে প্যাকেজ বেছে নিন');
+        var body={packageName:selected.name,uid:el('ordUid').value,payWith:el('ordPayWith').value,method:el('ordMethod').value,senderNumber:el('ordSender').value,trxId:el('ordTrx').value};
+        api('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+          .then(function(d){ toast2(d.message); refreshWallet(); loadOrders(); })
+          .catch(function(e){ toast2(e.message); });
+      };
+    }
+    el('ordPkg').textContent=selected.name+' — ৳'+selected.price;
+    if(el('payNums2')) el('payNums2').textContent=numText()+' (Send Money)';
+    panel.scrollIntoView({behavior:'smooth'});
+    loadOrders();
+  });
+  function loadOrders(){
+    var box=el('myOrders'); if(!box) return;
+    api('/api/orders').then(function(d){
+      box.innerHTML='<b>আমার অর্ডার</b>'+(d.orders.length?d.orders.map(function(o){return '<div style="padding:8px 0;border-top:1px solid #e5e7eb">'+o.packageName+' · UID '+o.uid+' · ৳'+o.price+' · <b>'+o.status+'</b></div>';}).join(''):'<div>এখনো অর্ডার নেই</div>');
+    }).catch(function(){});
+  }
+  api('/api/payment-info').then(function(d){ numbers=d.numbers||{}; if(el('payNums'))el('payNums').textContent=numText(); }).catch(function(){});
+  refreshWallet();
+})();
+</script>
 </body>
 </html>

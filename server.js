@@ -693,6 +693,245 @@ function removeUpload(name) {
   if (name && SAFE_FILE.test(name)) fs.unlink(path.join(UPLOAD_DIR, name), function () {});
 }
 
+
+// ===== Payment / wallet / orders (manual approval) =====
+// Storage: GitHub ffx-data/ledger.json when FFX_G+FFX_REPO configured (persistent),
+// otherwise local data/ledger.json (Render free disk is ephemeral - local dev only).
+const PAY_NUMBERS = {
+  bkash: (process.env.PAY_BKASH || '').trim(),
+  nagad: (process.env.PAY_NAGAD || '').trim(),
+  rocket: (process.env.PAY_ROCKET || '').trim()
+};
+const LEDGER_GH_PATH = GH_DIR + '/ledger.json';
+const LEDGER_FILE = path.join(DATA_DIR, 'ledger.json');
+let ledger = null; // {payments:[], orders:[], balances:{sub:amount}}
+let ledgerLoaded = false;
+
+function emptyLedger() { return { payments: [], orders: [], balances: {} }; }
+function normLedger(j) {
+  const l = emptyLedger();
+  if (j && Array.isArray(j.payments)) l.payments = j.payments;
+  if (j && Array.isArray(j.orders)) l.orders = j.orders;
+  if (j && j.balances && typeof j.balances === 'object') l.balances = j.balances;
+  return l;
+}
+async function loadLedger() {
+  if (ledgerLoaded) return ledger;
+  ledger = emptyLedger();
+  if (USE_GH && GH_REPO) {
+    const r = await gh('GET', contentsUrl(LEDGER_GH_PATH) + '?ref=' + encodeURIComponent(GH_BRANCH));
+    if (r.ok) {
+      const j = await r.json();
+      shas[LEDGER_GH_PATH] = j.sha;
+      ledger = normLedger(JSON.parse(Buffer.from(j.content, 'base64').toString('utf8')));
+    } else if (r.status !== 404) throw ghErr(r.status);
+  } else {
+    try { ledger = normLedger(JSON.parse(fs.readFileSync(LEDGER_FILE, 'utf8'))); } catch (e) {}
+  }
+  ledgerLoaded = true;
+  return ledger;
+}
+async function saveLedger() {
+  const buf = Buffer.from(JSON.stringify(ledger, null, 2));
+  if (USE_GH && GH_REPO) {
+    if (!storage.ok) throw new Error('GitHub সংযোগ হয়নি, একটু পরে চেষ্টা করুন');
+    await ghPut(LEDGER_GH_PATH, buf, 'Update payments/orders');
+  } else {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tmp = LEDGER_FILE + '.tmp';
+    fs.writeFileSync(tmp, buf); fs.renameSync(tmp, LEDGER_FILE);
+  }
+}
+// All ledger mutations run one-at-a-time through the existing enqueue chain,
+// and roll back in-memory state if persistence fails.
+function mutateLedger(fn) {
+  return enqueue(async function () {
+    await loadLedger();
+    const backup = JSON.stringify(ledger);
+    let result;
+    try { result = await fn(ledger); } catch (e) { ledger = normLedger(JSON.parse(backup)); throw e; }
+    try { await saveLedger(); } catch (e) { ledger = normLedger(JSON.parse(backup)); throw e; }
+    return result;
+  });
+}
+function newId(prefix) { return prefix + Date.now().toString(36) + crypto.randomBytes(4).toString('hex'); }
+function cleanMethod(m) {
+  m = String(m || '').trim().toLowerCase();
+  if (['bkash', 'nagad', 'rocket'].indexOf(m) === -1) throw new Error('পেমেন্ট মাধ্যম ঠিক নেই (bKash/Nagad/Rocket)');
+  return m;
+}
+function cleanAmount(a) {
+  const n = Number(a);
+  if (!Number.isFinite(n) || n <= 0 || n > 100000) throw new Error('টাকার পরিমাণ ঠিক নেই');
+  return Math.round(n * 100) / 100;
+}
+function cleanTrxId(t) {
+  t = String(t || '').trim().toUpperCase().replace(/[\s-]/g, '');
+  if (!/^[A-Z0-9]{6,20}$/.test(t)) throw new Error('Transaction ID ঠিক নেই');
+  return t;
+}
+function cleanSender(s) {
+  s = String(s || '').trim().replace(/[\s-]/g, '');
+  if (!/^01[3-9]\d{8}$/.test(s)) throw new Error('পাঠানো নম্বর ঠিক নেই (01XXXXXXXXX)');
+  return s;
+}
+function trxUsed(l, trx) {
+  return l.payments.some(function (p) { return p.trxId === trx && p.status !== 'rejected'; }) ||
+         l.orders.some(function (o) { return o.trxId === trx && o.status !== 'rejected' && o.status !== 'refunded'; });
+}
+function balanceOf(l, sub) { return Math.round((Number(l.balances[sub]) || 0) * 100) / 100; }
+function findPackage(productKey, packageName) {
+  const defs = getDefaults();
+  const keys = productKey ? [productKey] : PRODUCTS.map(function (p) { return p.key; });
+  for (const k of keys) {
+    const c = (config.prod && config.prod[k]) || {};
+    const list = c.packages || (defs[k] && defs[k].packages) || [];
+    const hit = list.find(function (p) { return p.name === packageName || p.label === packageName; });
+    if (hit) return { productKey: k, name: hit.name, label: hit.label, price: Number(hit.price) };
+  }
+  return null;
+}
+function publicPayment(p) { return p; }
+function publicOrder(o) { return o; }
+
+async function handlePaymentApi(req, res, pathname) {
+  // Returns true if handled.
+  if (req.method === 'GET' && pathname === '/api/payment-info') {
+    sendJson(res, 200, { numbers: PAY_NUMBERS, note: 'Send Money করে Transaction ID দিন। যাচাইয়ের পর অনুমোদন হবে।' });
+    return true;
+  }
+  const isAdminRoute = pathname.startsWith('/api/admin/payments') || pathname.startsWith('/api/admin/orders');
+  if (isAdminRoute) {
+    if (!isAuthed(req)) { sendJson(res, 401, { error: 'অ্যাডমিন লগইন করুন' }); return true; }
+    if (req.method === 'GET' && pathname === '/api/admin/payments') {
+      const l = await enqueue(function () { return loadLedger(); });
+      sendJson(res, 200, { payments: l.payments.slice().reverse() });
+      return true;
+    }
+    if (req.method === 'GET' && pathname === '/api/admin/orders') {
+      const l = await enqueue(function () { return loadLedger(); });
+      sendJson(res, 200, { orders: l.orders.slice().reverse() });
+      return true;
+    }
+    const pm = pathname.match(/^\/api\/admin\/payments\/([^/]+)\/(approve|reject)$/);
+    if (req.method === 'POST' && pm) {
+      const out = await mutateLedger(function (l) {
+        const p = l.payments.find(function (x) { return x.id === pm[1]; });
+        if (!p) throw new Error('পেমেন্ট পাওয়া যায়নি');
+        if (p.status !== 'pending') throw new Error('এটা আগেই ' + p.status + ' করা হয়েছে');
+        if (pm[2] === 'approve') {
+          p.status = 'approved'; p.approvedAt = new Date().toISOString();
+          l.balances[p.userSub] = balanceOf(l, p.userSub) + p.amount;
+        } else { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
+        return { payment: p, balance: balanceOf(l, p.userSub) };
+      });
+      sendJson(res, 200, out); return true;
+    }
+    const om = pathname.match(/^\/api\/admin\/orders\/([^/]+)\/status$/);
+    if (req.method === 'POST' && om) {
+      const body = await readJson(req, 4096);
+      const st = String(body.status || '');
+      if (['approved', 'completed', 'delivered', 'rejected', 'refunded'].indexOf(st) === -1) throw new Error('স্ট্যাটাস ঠিক নেই');
+      const out = await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === om[1]; });
+        if (!o) throw new Error('অর্ডার পাওয়া যায়নি');
+        if (['completed', 'delivered', 'rejected', 'refunded'].indexOf(o.status) !== -1) throw new Error('অর্ডার আগেই শেষ (' + o.status + ')');
+        // Refund wallet-paid orders back to balance exactly once.
+        if ((st === 'rejected' || st === 'refunded') && o.payWith === 'wallet' && !o.refundedToWallet) {
+          l.balances[o.userSub] = balanceOf(l, o.userSub) + o.price;
+          o.refundedToWallet = true;
+        }
+        o.status = st; o.updatedAt = new Date().toISOString();
+        return { order: o, balance: balanceOf(l, o.userSub) };
+      });
+      sendJson(res, 200, out); return true;
+    }
+    sendJson(res, 404, { error: 'Not found' }); return true;
+  }
+
+  const userRoutes = ['/api/add-money', '/api/wallet', '/api/order', '/api/orders'];
+  if (userRoutes.indexOf(pathname) === -1) return false;
+  const user = currentUser(req);
+  if (!user || !user.sub) { sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' }); return true; }
+
+  if (req.method === 'GET' && pathname === '/api/wallet') {
+    const l = await enqueue(function () { return loadLedger(); });
+    sendJson(res, 200, {
+      balance: balanceOf(l, user.sub),
+      payments: l.payments.filter(function (p) { return p.userSub === user.sub; }).slice().reverse(),
+      numbers: PAY_NUMBERS
+    });
+    return true;
+  }
+  if (req.method === 'GET' && pathname === '/api/orders') {
+    const l = await enqueue(function () { return loadLedger(); });
+    sendJson(res, 200, { orders: l.orders.filter(function (o) { return o.userSub === user.sub; }).slice().reverse() });
+    return true;
+  }
+  if (req.method === 'POST' && pathname === '/api/add-money') {
+    const body = await readJson(req, 4096);
+    const method = cleanMethod(body.method), amount = cleanAmount(body.amount);
+    const sender = cleanSender(body.senderNumber), trxId = cleanTrxId(body.trxId);
+    const out = await mutateLedger(function (l) {
+      if (trxUsed(l, trxId)) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
+      const p = { id: newId('pay_'), userSub: user.sub, email: user.email || '', method: method, amount: amount, senderNumber: sender, trxId: trxId, status: 'pending', createdAt: new Date().toISOString() };
+      l.payments.push(p);
+      return { payment: p, message: 'অনুরোধ পেয়েছি। যাচাই করে অনুমোদন দিলে ব্যালেন্স যোগ হবে।' };
+    });
+    sendJson(res, 201, out); return true;
+  }
+  if (req.method === 'POST' && pathname === '/api/order') {
+    const body = await readJson(req, 4096);
+    const uid = String(body.uid || '').trim();
+    if (!/^\d{5,15}$/.test(uid)) throw new Error('Free Fire UID ঠিক নেই');
+    const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
+    if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি');
+    const payWith = String(body.payWith || 'direct');
+    let method = null, sender = null, trxId = null;
+    if (payWith !== 'wallet') {
+      method = cleanMethod(body.method); sender = cleanSender(body.senderNumber); trxId = cleanTrxId(body.trxId);
+    }
+    const out = await mutateLedger(function (l) {
+      if (payWith === 'wallet') {
+        if (balanceOf(l, user.sub) < pkg.price) throw new Error('ওয়ালেটে যথেষ্ট ব্যালেন্স নেই');
+        l.balances[user.sub] = balanceOf(l, user.sub) - pkg.price;
+      } else if (trxUsed(l, trxId)) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
+      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: payWith === 'wallet' ? 'wallet' : 'direct', method: method, senderNumber: sender, trxId: trxId, status: 'pending', createdAt: new Date().toISOString() };
+      l.orders.push(o);
+      return { order: o, balance: balanceOf(l, user.sub), message: 'অর্ডার পেয়েছি। পেমেন্ট যাচাই করে ডেলিভারি দেওয়া হবে।' };
+    });
+    sendJson(res, 201, out); return true;
+  }
+  sendJson(res, 405, { error: 'Method not allowed' }); return true;
+}
+
+
+
+function adminPaymentsPage(res){
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payments - Zamidar TopUp Admin</title>
+<body style="font-family:sans-serif;max-width:720px;margin:20px auto;padding:0 14px">
+<h2>পেমেন্ট ও অর্ডার অনুমোদন</h2>
+<p>আগে নিজের bKash/Nagad-এ টাকা এসেছে কিনা আর Transaction ID মিলিয়ে দেখুন, তারপর অনুমোদন দিন।</p>
+<input id="pw" type="password" placeholder="অ্যাডমিন পাসওয়ার্ড" style="padding:12px;width:70%">
+<button onclick="login()" style="padding:12px">লগইন</button>
+<h3>Add Money অনুরোধ</h3><div id="pays"></div>
+<h3>অর্ডার</h3><div id="ords"></div>
+<script>
+var tok=localStorage.getItem('ffx_admin')||'';
+function api(p,o){o=o||{};o.headers=Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+tok},o.headers||{});return fetch(p,o).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'সমস্যা');return d;});});}
+function login(){fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})}).then(function(r){return r.json();}).then(function(d){if(!d.token)return alert(d.error);tok=d.token;localStorage.setItem('ffx_admin',tok);load();});}
+function act(p){api(p,{method:'POST',body:'{}'}).then(load).catch(function(e){alert(e.message);});}
+function ostatus(id,st){api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})}).then(load).catch(function(e){alert(e.message);});}
+function load(){
+ api('/api/admin/payments').then(function(d){document.getElementById('pays').innerHTML=d.payments.map(function(p){return '<div style="border:1px solid #ddd;border-radius:12px;padding:12px;margin:8px 0"><b>'+p.amount+'৳</b> '+p.method+' · '+p.senderNumber+' · TrxID '+p.trxId+'<br>'+p.email+' · '+p.status+(p.status==='pending'?' <button onclick="act(\'/api/admin/payments/'+p.id+'/approve\')">অনুমোদন</button> <button onclick="act(\'/api/admin/payments/'+p.id+'/reject\')">বাতিল</button>':'')+'</div>';}).join('')||'নেই';}).catch(function(e){document.getElementById('pays').textContent=e.message;});
+ api('/api/admin/orders').then(function(d){document.getElementById('ords').innerHTML=d.orders.map(function(o){return '<div style="border:1px solid #ddd;border-radius:12px;padding:12px;margin:8px 0"><b>'+o.packageName+'</b> '+o.price+'৳ · UID '+o.uid+'<br>'+o.email+' · '+(o.payWith==='wallet'?'ওয়ালেট':o.method+' TrxID '+o.trxId)+' · '+o.status+(['pending','approved'].indexOf(o.status)>=0?' <button onclick="ostatus(\''+o.id+'\',\'completed\')">ডেলিভারি সম্পন্ন</button> <button onclick="ostatus(\''+o.id+'\',\'rejected\')">বাতিল</button>':'')+'</div>';}).join('')||'নেই';}).catch(function(){});
+}
+if(tok)load();
+</script></body>`);
+}
+
 async function handleApi(req, res, pathname) {
   try {
     if (req.method === 'POST' && pathname === '/api/admin/login') {
@@ -714,6 +953,7 @@ async function handleApi(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/me') {
       return sendJson(res, 200, { user: currentUser(req) });
     }
+    if (await handlePaymentApi(req, res, pathname)) return;
 
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
     if (!isAuthed(req)) return sendJson(res, 401, { error: 'লগইন করুন' });
@@ -964,6 +1204,7 @@ function handle(req, res) {
     return sendTerms(res);
   }
 
+  if (pathname === '/admin/payments') { return adminPaymentsPage(res); }
   if (pathname === '/admin' || pathname === '/admin/') {
     const f = path.join(ROOT_DIR, 'admin.html');
     return fs.readFile(f, function (err, data) {
