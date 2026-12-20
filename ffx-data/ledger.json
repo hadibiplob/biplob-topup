@@ -78,8 +78,9 @@
       "amount": 20,
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
-      "createdAt": "2026-12-20T21:50:08.626Z"
+      "status": "rejected",
+      "createdAt": "2026-12-20T21:50:08.626Z",
+      "rejectedAt": "2026-12-20T22:05:20.649Z"
     }
   ],
   "orders": [
