@@ -907,6 +907,145 @@ async function handlePaymentApi(req, res, pathname) {
 }
 
 
+// ===== RupantorPay (auto payment verification) =====
+// API key lives only in Render env RUPANTOR_API_KEY. Never log it.
+// Webhook status is never trusted alone: every credit is re-verified
+// server-to-server via verify-payment and amount must match exactly.
+const RUPANTOR_API_KEY = (process.env.RUPANTOR_API_KEY || '').trim();
+const RUPANTOR_API_BASE = (process.env.RUPANTOR_API_BASE || 'https://payment.rupantorpay.com').replace(/\/$/, '');
+const SITE_BASE = 'https://zamidartopup.com';
+
+async function rupantorFetch(pathname, body) {
+  if (!RUPANTOR_API_KEY) throw new Error('পেমেন্ট সিস্টেম এখনও সেট করা হয়নি');
+  let r;
+  try {
+    r = await fetch(RUPANTOR_API_BASE + pathname, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-KEY': RUPANTOR_API_KEY, 'X-CLIENT': 'zamidartopup.com' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000)
+    });
+  } catch (e) { throw new Error('পেমেন্ট সার্ভারে যোগাযোগ করা যাচ্ছে না, একটু পরে আবার চেষ্টা করুন'); }
+  let data = null;
+  try { data = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, data: data || {} };
+}
+function pickField(obj, keys) {
+  if (!obj || typeof obj !== 'object') return undefined;
+  for (const k of keys) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
+  for (const nest of ['data', 'transaction', 'payment', 'result']) {
+    const v = pickField(obj[nest], keys);
+    if (v !== undefined) return v;
+  }
+  return undefined;
+}
+function normRupantorStatus(v) {
+  const s = String(v == null ? '' : v).trim().toLowerCase();
+  if (s === '2' || s === 'completed' || s === 'complete' || s === 'success' || s === 'successful' || s === 'paid') return 'completed';
+  if (s === '3' || s === 'cancelled' || s === 'canceled' || s === 'failed' || s === 'rejected') return 'cancelled';
+  if (s === '0' || s === '1' || s === 'pending' || s === 'processing') return 'pending';
+  return s || 'unknown';
+}
+// Verify with RupantorPay and credit wallet exactly once. Returns outcome object.
+async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
+  const l0 = await enqueue(function () { return loadLedger(); });
+  const p0 = l0.payments.find(function (x) { return x.id === pid; });
+  if (!p0 || p0.method !== 'rupantorpay') return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
+  if (expectedSub && p0.userSub !== expectedSub) return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
+  if (p0.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l0, p0.userSub) };
+  if (!transactionId) return { ok: false, status: p0.status, error: 'Transaction ID পাওয়া যায়নি' };
+  const v = await rupantorFetch('/api/payment/verify-payment', { transaction_id: String(transactionId) });
+  const st = normRupantorStatus(pickField(v.data, ['status', 'payment_status', 'state']));
+  const amt = Number(pickField(v.data, ['amount', 'paid_amount', 'total_amount']));
+  const trx = String(pickField(v.data, ['trx_id', 'transaction_id', 'transactionId', 'trxId']) || transactionId).trim();
+  if (st === 'cancelled') {
+    await mutateLedger(function (l) {
+      const p = l.payments.find(function (x) { return x.id === pid; });
+      if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); p.trxId = trx; }
+    });
+    return { ok: false, status: 'rejected', error: 'পেমেন্ট বাতিল হয়েছে' };
+  }
+  if (st !== 'completed') return { ok: false, status: 'pending', error: 'পেমেন্ট এখনও যাচাই হয়নি' };
+  if (!Number.isFinite(amt) || Math.abs(amt - p0.amount) > 0.01) {
+    return { ok: false, status: 'pending', error: 'টাকার পরিমাণ মিলছে না' };
+  }
+  const out = await mutateLedger(function (l) {
+    const p = l.payments.find(function (x) { return x.id === pid; });
+    if (!p) throw new Error('পেমেন্ট পাওয়া যায়নি');
+    if (p.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l, p.userSub) };
+    if (p.status !== 'pending') throw new Error('পেমেন্ট আগেই ' + p.status + ' করা হয়েছে');
+    const dup = l.payments.some(function (x) { return x.id !== pid && x.trxId === trx && x.status === 'approved'; }) ||
+                l.orders.some(function (o) { return o.trxId === trx && o.status !== 'rejected' && o.status !== 'refunded'; });
+    if (dup) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
+    p.status = 'approved'; p.trxId = trx; p.approvedAt = new Date().toISOString();
+    l.balances[p.userSub] = Math.round((balanceOf(l, p.userSub) + p.amount) * 100) / 100;
+    return { ok: true, status: 'approved', balance: balanceOf(l, p.userSub) };
+  });
+  return out;
+}
+
+async function handleRupantorApi(req, res, pathname, query) {
+  if (pathname === '/api/rupantor/webhook') {
+    // Always 200 so RupantorPay does not retry forever; credit only after verify.
+    try {
+      let body = {};
+      if (req.method === 'POST') {
+        const txt = await readBody(req, 64 * 1024).catch(function () { return ''; });
+        if (txt) {
+          try { body = JSON.parse(txt); }
+          catch (e) { try { body = Object.fromEntries(new URLSearchParams(txt)); } catch (e2) { body = {}; } }
+        }
+      }
+      const get = function (k) { return (body && body[k]) || (query && query.get(k)) || ''; };
+      const pid = String(get('pid') || '');
+      const tid = String(get('transactionId') || get('transaction_id') || get('trx_id') || get('trxId') || '');
+      if (!pid) { sendJson(res, 200, { ok: false, error: 'pid missing' }); return true; }
+      const out = await rupantorVerifyAndCredit(pid, tid, null);
+      sendJson(res, 200, out);
+    } catch (e) { sendJson(res, 200, { ok: false, error: (e && e.message) || 'error' }); }
+    return true;
+  }
+  if (pathname !== '/api/rupantor/checkout' && pathname !== '/api/rupantor/verify') return false;
+  const user = currentUser(req);
+  if (!user || !user.sub) { sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' }); return true; }
+  if (req.method !== 'POST') { sendJson(res, 405, { error: 'Method not allowed' }); return true; }
+  const body = await readJson(req, 4096);
+  if (pathname === '/api/rupantor/verify') {
+    const out = await rupantorVerifyAndCredit(String(body.pid || ''), String(body.transactionId || body.transaction_id || ''), user.sub);
+    sendJson(res, out.ok ? 200 : 400, out);
+    return true;
+  }
+  // checkout
+  const amount = cleanAmount(body.amount);
+  if (amount < 10) throw new Error('কমপক্ষে ১০ টাকা যোগ করতে হবে');
+  if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
+  const payment = await mutateLedger(function (l) {
+    const p = { id: newId('pay_'), userSub: user.sub, email: user.email || '', method: 'rupantorpay', amount: amount, senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
+    l.payments.push(p);
+    return p;
+  });
+  try {
+    const r = await rupantorFetch('/api/payment/checkout', {
+      fullname: user.name || 'Zamidar TopUp Customer',
+      email: user.email || '',
+      amount: amount,
+      webhook_url: SITE_BASE + '/api/rupantor/webhook?pid=' + encodeURIComponent(payment.id),
+      success_url: SITE_BASE + '/?pay=success&pid=' + encodeURIComponent(payment.id),
+      cancel_url: SITE_BASE + '/?pay=cancel&pid=' + encodeURIComponent(payment.id)
+    });
+    const url = pickField(r.data, ['payment_url', 'paymentUrl', 'url', 'redirect_url']);
+    if (!r.ok || !url || !/^https:\/\//i.test(String(url))) throw new Error('পেমেন্ট পেজ তৈরি করা যায়নি, একটু পরে আবার চেষ্টা করুন');
+    sendJson(res, 200, { payment_url: String(url), pid: payment.id });
+  } catch (e) {
+    await mutateLedger(function (l) {
+      const p = l.payments.find(function (x) { return x.id === payment.id; });
+      if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
+    }).catch(function () {});
+    sendJson(res, 502, { error: (e && e.message) || 'পেমেন্ট পেজ তৈরি করা যায়নি' });
+  }
+  return true;
+}
+
 
 function adminPaymentsPage(res){
   res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
@@ -933,7 +1072,7 @@ if(tok)load();
 </script></body>`);
 }
 
-async function handleApi(req, res, pathname) {
+async function handleApi(req, res, pathname, query) {
   try {
     if (req.method === 'POST' && pathname === '/api/admin/login') {
       if (!ADMIN_PASSWORD) return sendJson(res, 503, { error: 'Render এ FFX-PASS সেট করা নেই। Environment এ FFX-PASS যোগ করে আবার Deploy করুন।' });
@@ -954,6 +1093,7 @@ async function handleApi(req, res, pathname) {
     if (req.method === 'GET' && pathname === '/api/me') {
       return sendJson(res, 200, { user: currentUser(req) });
     }
+    if (await handleRupantorApi(req, res, pathname, query)) return;
     if (await handlePaymentApi(req, res, pathname)) return;
 
     if (!pathname.startsWith('/api/admin/')) return sendJson(res, 404, { error: 'Not found' });
@@ -1194,7 +1334,8 @@ function handle(req, res) {
   }
 
   if (pathname.startsWith('/api/')) {
-    return handleApi(req, res, pathname);
+    let query; try { query = new URL(req.url, 'http://localhost').searchParams; } catch (e) { query = new URLSearchParams(); }
+    return handleApi(req, res, pathname, query);
   }
 
   if (req.method === 'GET' && (pathname === '/privacy' || pathname === '/privacy/')) {

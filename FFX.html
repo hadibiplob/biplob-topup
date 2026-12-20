@@ -1515,8 +1515,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
   </section>
 
   <section class="am-box">
-    <div class="am-h"><span class="ic"><svg class="i"><use href="#wal"/></svg></span><span><b>পেমেন্ট সিস্টেম শীঘ্রই আসছে</b><small>নতুন পেমেন্ট সার্ভিস যুক্ত করা হচ্ছে</small></span></div>
-    <p class="hint"><svg class="i"><use href="#info"/></svg><span>এখন কোনো নম্বরে টাকা পাঠাবেন না। পেমেন্ট চালু হলে এখানেই দেখা যাবে।</span></p>
+    <div class="am-h"><span class="ic"><svg class="i"><use href="#wal"/></svg></span><span><b>Add Money</b><small>bKash / Nagad / Rocket / Upay দিয়ে টাকা যোগ করুন</small></span></div>
+    <label for="amAmount" style="display:block;margin:16px 0 8px;font-weight:700">টাকার পরিমাণ (কমপক্ষে ১০৳)</label>
+    <input id="amAmount" type="number" inputmode="numeric" min="10" max="100000" placeholder="যেমন: 100" style="width:100%;box-sizing:border-box;height:52px;padding:0 14px;border:1.5px solid var(--bd);border-radius:14px;font-size:17px;font-family:inherit">
+    <button id="amPayBtn" type="button" style="width:100%;height:54px;margin-top:14px;border:0;border-radius:15px;background:var(--g);color:#fff;font-size:17px;font-weight:800;font-family:inherit;cursor:pointer">টাকা যোগ করুন</button>
+    <p class="hint"><svg class="i"><use href="#info"/></svg><span>বাটনে চাপলে নিরাপদ পেমেন্ট পেজে যাবেন। পেমেন্ট যাচাই হলেই ব্যালেন্সে টাকা যোগ হবে।</span></p>
   </section>
 </main>
 
@@ -1604,7 +1607,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
   <section class="ac-wal">
     <div class="ac-wh"><span><svg class="i"><use href="#wal"/></svg>Wallet Balance</span><button class="ac-rf" type="button" id="acRf" aria-label="Refresh"><svg class="i"><use href="#refresh"/></svg></button></div>
     <div class="ac-bal"><small>৳</small><b id="acBal">0</b></div>
-    <button class="ac-add" type="button" id="acAdd"><svg class="i"><use href="#plus"/></svg>পেমেন্ট শীঘ্রই</button>
+    <button class="ac-add" type="button" id="acAdd"><svg class="i"><use href="#plus"/></svg>টাকা যোগ করুন</button>
   </section>
 
   <div class="ac-stats">
@@ -1665,7 +1668,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 <nav class="nav">
   <a class="on" href="#"><svg class="i"><use href="#home"/></svg>Home</a>
   <a href="#"><svg class="i"><use href="#bag"/></svg>My Orders</a>
-  <a class="add" href="#"><i><svg class="i"><use href="#plus"/></svg></i>পেমেন্ট শীঘ্রই</a>
+  <a class="add" href="#"><i><svg class="i"><use href="#plus"/></svg></i>Add Money</a>
   <a href="#"><svg class="i"><use href="#card"/></svg>My Codes</a>
   <a href="#"><svg class="i"><use href="#user"/></svg>My Account</a>
 </nav>
@@ -1686,7 +1689,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <a class="acc-it" href="#" data-go="orders"><svg class="i"><use href="#a-mark"/></svg>My Orders</a>
       <a class="acc-it" href="#" data-go="codes"><svg class="i"><use href="#a-grid"/></svg>My Codes</a>
       <a class="acc-it" href="#" data-go="transaction"><svg class="i"><use href="#a-list"/></svg>My Transaction</a>
-      <a class="acc-it" href="#" data-go="addmoney"><svg class="i"><use href="#a-addm"/></svg>পেমেন্ট শীঘ্রই</a>
+      <a class="acc-it" href="#" data-go="addmoney"><svg class="i"><use href="#a-addm"/></svg>Add Money</a>
       <a class="acc-it" href="#" data-go="contact"><svg class="i"><use href="#info"/></svg>Contact Us</a>
     </nav>
     <a class="acc-sup" href="#" data-link="telegram-channel"><svg class="i"><use href="#head"/></svg>Support</a>
@@ -3228,7 +3231,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 })();
 </script>
 <script>
-// Payment system coming soon: no money collection. Keep wallet balance + order history display.
+// Orders coming soon (delivery not ready). Add Money via RupantorPay; wallet balance + order history display.
 (function(){
   function el(id){return document.getElementById(id)}
   function toast2(m){ var t=el('toast'); if(t){t.textContent=m;t.classList.add('show');clearTimeout(toast2.t);toast2.t=setTimeout(function(){t.classList.remove('show')},3600);} }
@@ -3239,8 +3242,39 @@ setInterval(fetchFreshAccountConfig, 15000);
   function paintBalance(v){ if(el('amBal')) el('amBal').textContent=v; if(el('acBal')) el('acBal').textContent=v;
     ['uidBal','wmBal','wlBal','luBal','inBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); });
     ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
-  api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){});
+  function refreshBalance(){ api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){}); }
+  refreshBalance();
   api('/api/orders').then(function(d){ if(typeof window.renderOrders==='function'){ window.renderOrders((d.orders||[]).map(function(o){ return {id:o.id||'',status:o.status||'',date:o.createdAt||o.date||'',updated:o.updatedAt||o.createdAt||'',package:o.packageName||o.package||'',price:o.price||0,playerId:o.uid||o.playerId||''}; })); } }).catch(function(){});
+  // RupantorPay Add Money
+  var payBtn=el('amPayBtn');
+  if(payBtn){ payBtn.addEventListener('click',function(){
+    var amt=Number((el('amAmount')||{}).value||0);
+    if(!amt||amt<10||amt>100000){ toast2('কমপক্ষে ১০ টাকা লিখুন'); return; }
+    payBtn.disabled=true; payBtn.textContent='পেমেন্ট পেজ তৈরি হচ্ছে...';
+    fetch('/api/rupantor/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({amount:amt})})
+      .then(function(r){ return r.json().then(function(d){ return {ok:r.ok,status:r.status,d:d}; }); })
+      .then(function(x){
+        if(x.ok&&x.d.payment_url){ location.href=x.d.payment_url; return; }
+        payBtn.disabled=false; payBtn.textContent='টাকা যোগ করুন';
+        if(x.status===401){ toast2('আগে Google দিয়ে লগইন করুন'); location.hash='login'; }
+        else toast2(x.d.error||'পেমেন্ট পেজ তৈরি করা যায়নি');
+      })
+      .catch(function(){ payBtn.disabled=false; payBtn.textContent='টাকা যোগ করুন'; toast2('যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); });
+  }); }
+  // Return from RupantorPay
+  try{
+    var q=new URLSearchParams(location.search);
+    if(q.get('pay')==='success'){
+      toast2('পেমেন্ট যাচাই হচ্ছে...');
+      var pid=q.get('pid')||'', tid=q.get('transactionId')||q.get('transaction_id')||'';
+      if(pid&&tid){ fetch('/api/rupantor/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid:pid,transactionId:tid})}).then(function(){ refreshBalance(); }).catch(function(){}); }
+      setTimeout(refreshBalance,3000); setTimeout(refreshBalance,8000);
+      history.replaceState(null,'',location.pathname+'#add-money');
+    } else if(q.get('pay')==='cancel'){
+      toast2('পেমেন্ট বাতিল হয়েছে');
+      history.replaceState(null,'',location.pathname+'#add-money');
+    }
+  }catch(e){}
 })();
 </script>
 </body>
