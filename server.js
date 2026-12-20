@@ -1371,6 +1371,10 @@ const server = http.createServer((req, res) => {
 });
 
 function handle(req, res) {
+  if (String(req.headers.host || '').toLowerCase().startsWith('biplob-topup.onrender.com')) {
+    res.writeHead(301, { Location: 'https://zamidartopup.com' + req.url });
+    return res.end();
+  }
   let pathname;
   try {
     pathname = decodeURI(req.url.split('?')[0]);
