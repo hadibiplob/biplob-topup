@@ -821,9 +821,13 @@ async function handlePaymentApi(req, res, pathname) {
         if (!p) throw new Error('পেমেন্ট পাওয়া যায়নি');
         if (p.status !== 'pending') throw new Error('এটা আগেই ' + p.status + ' করা হয়েছে');
         if (pm[2] === 'approve') {
+          if (p.orderId) throw new Error('এটা অর্ডারের পেমেন্ট, ওয়ালেটে যোগ হবে না। অর্ডার থেকে ডেলিভারি সম্পন্ন করুন');
           p.status = 'approved'; p.approvedAt = new Date().toISOString();
           l.balances[p.userSub] = balanceOf(l, p.userSub) + p.amount;
-        } else { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
+        } else {
+          p.status = 'rejected'; p.rejectedAt = new Date().toISOString();
+          if (p.orderId) { const o = l.orders.find(function (x) { return x.id === p.orderId; }); if (o && o.status === 'pending') { o.status = 'rejected'; o.updatedAt = new Date().toISOString(); } }
+        }
         return { payment: p, balance: balanceOf(l, p.userSub) };
       });
       sendJson(res, 200, out); return true;
@@ -952,7 +956,7 @@ async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
   const p0 = l0.payments.find(function (x) { return x.id === pid; });
   if (!p0 || p0.method !== 'rupantorpay') return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
   if (expectedSub && p0.userSub !== expectedSub) return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
-  if (p0.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l0, p0.userSub) };
+  if (p0.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l0, p0.userSub), orderId: p0.orderId || null };
   if (!transactionId) return { ok: false, status: p0.status, error: 'Transaction ID পাওয়া যায়নি' };
   const v = await rupantorFetch('/api/payment/verify-payment', { transaction_id: String(transactionId) });
   const st = normRupantorStatus(pickField(v.data, ['status', 'payment_status', 'state']));
@@ -961,7 +965,10 @@ async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
   if (st === 'cancelled') {
     await mutateLedger(function (l) {
       const p = l.payments.find(function (x) { return x.id === pid; });
-      if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); p.trxId = trx; }
+      if (p && p.status === 'pending') {
+        p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); p.trxId = trx;
+        if (p.orderId) { const o = l.orders.find(function (x) { return x.id === p.orderId; }); if (o && o.status === 'pending') { o.status = 'rejected'; o.trxId = trx; o.updatedAt = new Date().toISOString(); } }
+      }
     });
     return { ok: false, status: 'rejected', error: 'পেমেন্ট বাতিল হয়েছে' };
   }
@@ -975,9 +982,16 @@ async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
     if (p.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l, p.userSub) };
     if (p.status !== 'pending') throw new Error('পেমেন্ট আগেই ' + p.status + ' করা হয়েছে');
     const dup = l.payments.some(function (x) { return x.id !== pid && x.trxId === trx && x.status === 'approved'; }) ||
-                l.orders.some(function (o) { return o.trxId === trx && o.status !== 'rejected' && o.status !== 'refunded'; });
+                l.orders.some(function (o) { return o.id !== p.orderId && o.trxId === trx && o.status !== 'rejected' && o.status !== 'refunded'; });
     if (dup) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
     p.status = 'approved'; p.trxId = trx; p.approvedAt = new Date().toISOString();
+    if (p.orderId) {
+      const o = l.orders.find(function (x) { return x.id === p.orderId; });
+      if (!o) throw new Error('অর্ডার পাওয়া যায়নি');
+      if (o.status === 'pending') { o.status = 'approved'; o.trxId = trx; o.paidAt = new Date().toISOString(); o.updatedAt = o.paidAt; }
+      else if (o.status !== 'approved') throw new Error('অর্ডার আগেই ' + o.status + ' করা হয়েছে');
+      return { ok: true, status: 'approved', orderId: o.id, orderStatus: o.status, balance: balanceOf(l, p.userSub) };
+    }
     l.balances[p.userSub] = Math.round((balanceOf(l, p.userSub) + p.amount) * 100) / 100;
     return { ok: true, status: 'approved', balance: balanceOf(l, p.userSub) };
   });
@@ -1005,7 +1019,7 @@ async function handleRupantorApi(req, res, pathname, query) {
     } catch (e) { sendJson(res, 200, { ok: false, error: (e && e.message) || 'error' }); }
     return true;
   }
-  if (pathname !== '/api/rupantor/checkout' && pathname !== '/api/rupantor/verify') return false;
+  if (pathname !== '/api/rupantor/checkout' && pathname !== '/api/rupantor/order-checkout' && pathname !== '/api/rupantor/verify') return false;
   const user = currentUser(req);
   if (!user || !user.sub) { sendJson(res, 401, { error: 'আগে Google দিয়ে লগইন করুন' }); return true; }
   if (req.method !== 'POST') { sendJson(res, 405, { error: 'Method not allowed' }); return true; }
@@ -1015,7 +1029,44 @@ async function handleRupantorApi(req, res, pathname, query) {
     sendJson(res, out.ok ? 200 : 400, out);
     return true;
   }
-  // checkout
+
+  if (pathname === '/api/rupantor/order-checkout') {
+    const uid = String(body.uid || '').trim();
+    if (!/^\d{5,15}$/.test(uid)) throw new Error('সঠিক প্লেয়ার আইডি দিন');
+    const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
+    if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি, আবার সিলেক্ট করুন');
+    if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
+    const made = await mutateLedger(function (l) {
+      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
+      const p = { id: newId('pay_'), userSub: user.sub, email: user.email || '', method: 'rupantorpay', amount: pkg.price, senderNumber: '', trxId: '', status: 'pending', orderId: o.id, purpose: 'order', createdAt: new Date().toISOString() };
+      o.paymentId = p.id;
+      l.orders.push(o); l.payments.push(p);
+      return { order: o, payment: p };
+    });
+    try {
+      const r = await rupantorFetch('/api/payment/checkout', {
+        fullname: user.name || 'Zamidar TopUp Customer',
+        email: user.email || '',
+        amount: pkg.price,
+        webhook_url: SITE_BASE + '/api/rupantor/webhook?pid=' + encodeURIComponent(made.payment.id),
+        success_url: SITE_BASE + '/?pay=success&type=order&pid=' + encodeURIComponent(made.payment.id),
+        cancel_url: SITE_BASE + '/?pay=cancel&type=order&pid=' + encodeURIComponent(made.payment.id)
+      });
+      const url = pickField(r.data, ['payment_url', 'paymentUrl', 'url', 'redirect_url']);
+      if (!r.ok || !url || !/^https:\/\//i.test(String(url))) throw new Error('পেমেন্ট পেজ তৈরি করা যায়নি, একটু পরে আবার চেষ্টা করুন');
+      sendJson(res, 200, { payment_url: String(url), pid: made.payment.id, orderId: made.order.id, amount: pkg.price });
+    } catch (e) {
+      await mutateLedger(function (l) {
+        const p = l.payments.find(function (x) { return x.id === made.payment.id; });
+        const o = l.orders.find(function (x) { return x.id === made.order.id; });
+        if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
+        if (o && o.status === 'pending') { o.status = 'rejected'; o.updatedAt = new Date().toISOString(); }
+      }).catch(function () {});
+      sendJson(res, 502, { error: (e && e.message) || 'পেমেন্ট পেজ তৈরি করা যায়নি' });
+    }
+    return true;
+  }
+  // checkout (Add Money)
   const amount = cleanAmount(body.amount);
   if (amount < 10) throw new Error('কমপক্ষে ১০ টাকা যোগ করতে হবে');
   if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
