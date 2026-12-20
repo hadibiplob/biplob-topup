@@ -432,6 +432,7 @@ footer .about h2{margin:0 0 6px;font-size:24px;font-weight:800;letter-spacing:-.
 .mfs.big{gap:6px}.mfs.big .mf{width:52px;height:44px;border-radius:8px;font-size:12px;flex-direction:column;gap:1px}
 .mfs.big .mf small{font-size:8px;font-weight:700;opacity:.85}
 .mf.bk{background:#fff7fa}.mf.ng{background:#fff8f5}.mf.rk{background:#8c2a8f}
+.mfs.big .mf{flex:1;min-width:0;background:#fff;padding:4px}.mfs.big .mf img{width:100%;height:28px;object-fit:contain;display:block}
 /* ===== compact sizing for FF LIKES view ===== */
 #ffView{padding-left:10px;padding-right:10px;padding-bottom:120px}
 .pv-back{margin-top:10px;padding:6px 12px;font-size:12px}
@@ -3250,7 +3251,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var wrap=document.createElement('div'); wrap.className='po-grid'; wrap.id=id+'Po';
     var walletSvg='<svg class="wsvg" viewBox="0 0 96 72" aria-hidden="true"><rect x="6" y="14" width="84" height="52" rx="12" fill="#155eef"/><rect x="6" y="14" width="84" height="16" rx="8" fill="#f59e0b"/><rect x="58" y="36" width="32" height="18" rx="9" fill="#0b3aa8"/><circle cx="68" cy="45" r="5" fill="#fff"/><rect x="16" y="38" width="28" height="6" rx="3" fill="#bfdbfe"/><rect x="16" y="50" width="20" height="6" rx="3" fill="#93c5fd"/></svg>';
     wrap.innerHTML='<button type="button" class="po" data-pay="wallet"><span class="po-in">'+walletSvg+'<span class="zw">ZAMIDAR <em>ওয়ালেট</em></span><span class="zb">ব্যালেন্স ৳ <b class="poBal">0.00</b></span></span><span class="po-foot">Wallet Pay</span></button>'
-      +'<button type="button" class="po on" data-pay="instant"><span class="po-in"><span class="mfs big"><span class="mf bk">bKash<small>বিকাশ</small></span><span class="mf ng">নগদ<small>Nagad</small></span><span class="mf rk">রকেট<small>Rocket</small></span></span><span class="zb">সরাসরি পেমেন্ট করুন</span></span><span class="po-foot">Instant Pay</span></button>';
+      +'<button type="button" class="po on" data-pay="instant"><span class="po-in"><span class="mfs big"><span class="mf bk"><img src="/bkash.webp" alt="bKash" loading="lazy"></span><span class="mf ng"><img src="/nagad.png" alt="Nagad" loading="lazy"></span><span class="mf rk"><img src="/rocket.svg" alt="Rocket" loading="lazy"></span></span><span class="zb">সরাসরি পেমেন্ট করুন</span></span><span class="po-foot">Instant Pay</span></button>';
     b.parentNode.insertBefore(wrap,b);
     wrap.querySelectorAll('.po').forEach(function(c){ c.addEventListener('click',function(){ wrap.querySelectorAll('.po').forEach(function(x){x.classList.remove('on')}); c.classList.add('on'); }); });
   });
