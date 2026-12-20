@@ -1099,28 +1099,138 @@ async function handleRupantorApi(req, res, pathname, query) {
 
 
 function adminPaymentsPage(res){
-  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
-  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Payments - Zamidar TopUp Admin</title>
-<body style="font-family:sans-serif;max-width:720px;margin:20px auto;padding:0 14px">
-<h2>পেমেন্ট ও অর্ডার অনুমোদন</h2>
-<p>আগে নিজের bKash/Nagad/Rocket/Upay-তে টাকা এসেছে কিনা আর Transaction ID মিলিয়ে দেখুন, তারপর অনুমোদন দিন।</p>
-<input id="pw" type="password" placeholder="অ্যাডমিন পাসওয়ার্ড" style="padding:12px;width:70%">
-<button onclick="login()" style="padding:12px">লগইন</button>
-<h3>Add Money অনুরোধ</h3><div id="pays"></div>
-<h3>অর্ডার</h3><div id="ords"></div>
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer'});
+  res.end(`<!doctype html><html lang="bn"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>অর্ডার - Zamidar TopUp Admin</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#eef3ff;color:#14213d}
+.wrap{max-width:760px;margin:0 auto;padding:16px 12px 40px}h2{margin:6px 0 4px}.sub{color:#52607a;font-size:14px;margin:0 0 14px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 2px 10px rgba(20,60,160,.08);margin-bottom:14px}
+input{width:100%;padding:14px;border:1.5px solid #c7d4f2;border-radius:12px;font-size:16px;margin:8px 0}
+button{border:0;border-radius:12px;padding:12px 16px;font-size:15px;font-weight:700;cursor:pointer}
+.primary{background:#155eef;color:#fff;width:100%}.primary:disabled{opacity:.55}
+.err{display:none;background:#ffecec;color:#b42318;border-radius:10px;padding:10px 12px;margin:8px 0;font-weight:600}
+.okmsg{display:none;background:#e7f7ec;color:#067647;border-radius:10px;padding:10px 12px;margin:8px 0;font-weight:600}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px}.tab{background:#fff;color:#155eef;border:1.5px solid #b9ccff;white-space:nowrap;padding:10px 13px}
+.tab.on{background:#155eef;color:#fff}.tab .n{background:rgba(255,255,255,.25);border-radius:99px;padding:1px 7px;margin-left:4px}
+.item{background:#fff;border-radius:16px;padding:14px;margin:10px 0;box-shadow:0 2px 8px rgba(20,60,160,.07)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.title{font-weight:800;font-size:17px}
+.badge{border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800;white-space:nowrap}
+.b-pending{background:#fff4d6;color:#93370d}.b-approved{background:#e0ebff;color:#175cd3}.b-completed,.b-delivered{background:#dcfae6;color:#067647}
+.b-rejected,.b-refunded{background:#ffe4e0;color:#b42318}.meta{color:#475467;font-size:14px;line-height:1.65;margin-top:6px;word-break:break-word}
+.uid{font-size:18px;font-weight:800;letter-spacing:.5px}.acts{display:flex;gap:8px;margin-top:12px}.acts button{flex:1}
+.done{background:#067647;color:#fff}.bad{background:#fff1f0;color:#b42318;border:1.5px solid #f3b3ab}.ghost{background:#eef3ff;color:#155eef}
+.empty{text-align:center;color:#667085;padding:28px 10px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.small{padding:9px 12px;font-size:13px}h3{margin:18px 2px 4px}
+</style>
+<body><div class="wrap">
+<div class="top"><div><h2>Zamidar TopUp অ্যাডমিন</h2><p class="sub">অর্ডার ও পেমেন্ট দেখুন, ডেলিভারি সম্পন্ন করুন</p></div>
+<button id="logoutBtn" class="ghost small" style="display:none" onclick="logout()">লগআউট</button></div>
+
+<div id="loginBox" class="card">
+<b>অ্যাডমিন পাসওয়ার্ড দিন</b>
+<div id="loginErr" class="err"></div>
+<input id="pw" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+<button id="loginBtn" class="primary" onclick="login()">লগইন করুন</button>
+<p class="sub" style="margin-top:10px">পাসওয়ার্ড ভুল হলে এখানেই লেখা দেখাবে।</p>
+</div>
+
+<div id="panel" style="display:none">
+<div id="msg" class="okmsg"></div><div id="panelErr" class="err"></div>
+<button class="ghost small" onclick="load()">↻ নতুন করে দেখুন</button>
+<h3>অর্ডার</h3>
+<div class="tabs" id="tabs"></div>
+<div id="ords"></div>
+<h3>Add Money পেমেন্ট</h3>
+<div id="pays"></div>
+</div>
+</div>
 <script>
-var tok=localStorage.getItem('ffx_admin')||'';
-function api(p,o){o=o||{};o.headers=Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+tok},o.headers||{});return fetch(p,o).then(function(r){return r.json().then(function(d){if(!r.ok)throw new Error(d.error||'সমস্যা');return d;});});}
-function login(){fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('pw').value})}).then(function(r){return r.json();}).then(function(d){if(!d.token)return alert(d.error);tok=d.token;localStorage.setItem('ffx_admin',tok);load();});}
-function act(p){api(p,{method:'POST',body:'{}'}).then(load).catch(function(e){alert(e.message);});}
-function ostatus(id,st){api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})}).then(load).catch(function(e){alert(e.message);});}
-function load(){
- api('/api/admin/payments').then(function(d){document.getElementById('pays').innerHTML=d.payments.map(function(p){return '<div style="border:1px solid #ddd;border-radius:12px;padding:12px;margin:8px 0"><b>'+p.amount+'৳</b> '+p.method+' · '+p.senderNumber+' · TrxID '+p.trxId+'<br>'+p.email+' · '+p.status+(p.status==='pending'?' <button onclick="act(\'/api/admin/payments/'+p.id+'/approve\')">অনুমোদন</button> <button onclick="act(\'/api/admin/payments/'+p.id+'/reject\')">বাতিল</button>':'')+'</div>';}).join('')||'নেই';}).catch(function(e){document.getElementById('pays').textContent=e.message;});
- api('/api/admin/orders').then(function(d){document.getElementById('ords').innerHTML=d.orders.map(function(o){return '<div style="border:1px solid #ddd;border-radius:12px;padding:12px;margin:8px 0"><b>'+o.packageName+'</b> '+o.price+'৳ · UID '+o.uid+'<br>'+o.email+' · '+(o.payWith==='wallet'?'ওয়ালেট':o.method+' TrxID '+o.trxId)+' · '+o.status+(['pending','approved'].indexOf(o.status)>=0?' <button onclick="ostatus(\''+o.id+'\',\'completed\')">ডেলিভারি সম্পন্ন</button> <button onclick="ostatus(\''+o.id+'\',\'rejected\')">বাতিল</button>':'')+'</div>';}).join('')||'নেই';}).catch(function(){});
+var tok=localStorage.getItem('ffx_admin')||'', filter='pending', orders=[], payments=[];
+function el(id){return document.getElementById(id)}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function api(p,o){o=o||{};o.headers=Object.assign({'Content-Type':'application/json','Authorization':'Bearer '+tok},o.headers||{});
+ return fetch(p,o).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok){var e=new Error(d.error||'সমস্যা হয়েছে');e.status=r.status;throw e}return d})});}
+function showErr(id,m){var e=el(id);e.textContent=m||'';e.style.display=m?'block':'none'}
+function msg(m){var e=el('msg');e.textContent=m;e.style.display='block';setTimeout(function(){e.style.display='none'},3500)}
+function login(){
+ var pw=el('pw').value; showErr('loginErr','');
+ if(!pw){showErr('loginErr','আগে পাসওয়ার্ড লিখুন');el('pw').focus();return}
+ el('loginBtn').disabled=true;el('loginBtn').textContent='যাচাই হচ্ছে...';
+ fetch('/api/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw})})
+ .then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})})
+ .then(function(x){
+   el('loginBtn').disabled=false;el('loginBtn').textContent='লগইন করুন';
+   if(!x.ok||!x.d.token){showErr('loginErr',x.d.error||'পাসওয়ার্ড ঠিক নেই');el('pw').select();return}
+   tok=x.d.token;localStorage.setItem('ffx_admin',tok);el('pw').value='';openPanel();load();
+ })
+ .catch(function(){el('loginBtn').disabled=false;el('loginBtn').textContent='লগইন করুন';showErr('loginErr','যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন')});
 }
-if(tok)load();
-</script></body>`);
+function logout(){tok='';localStorage.removeItem('ffx_admin');el('panel').style.display='none';el('loginBox').style.display='block';el('logoutBtn').style.display='none'}
+function openPanel(){el('loginBox').style.display='none';el('panel').style.display='block';el('logoutBtn').style.display='block'}
+var LABEL={pending:'অপেক্ষমাণ',approved:'পেমেন্ট হয়েছে',completed:'সম্পন্ন',delivered:'সম্পন্ন',rejected:'ব্যর্থ/বাতিল',refunded:'রিফান্ড'};
+function inFilter(o){
+ if(filter==='all')return true;
+ if(filter==='completed')return o.status==='completed'||o.status==='delivered';
+ if(filter==='failed')return o.status==='rejected'||o.status==='refunded';
+ return o.status===filter;
+}
+function count(f){var old=filter;filter=f;var n=orders.filter(inFilter).length;filter=old;return n}
+function renderTabs(){
+ var defs=[['pending','Pending'],['approved','Approved'],['completed','Complete'],['failed','Failed'],['all','সব']];
+ el('tabs').innerHTML=defs.map(function(d){return '<button class="tab'+(filter===d[0]?' on':'')+'" onclick="setFilter(\''+d[0]+'\')">'+d[1]+'<span class="n">'+count(d[0])+'</span></button>'}).join('');
+}
+function setFilter(f){filter=f;renderTabs();renderOrders()}
+function fmtTime(v){if(!v)return'';var d=new Date(v);return isNaN(d)?esc(v):d.toLocaleString('bn-BD',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
+function renderOrders(){
+ var list=orders.filter(inFilter);
+ el('ords').innerHTML=list.length?list.map(function(o){
+  var acts='';
+  if(o.status==='pending'||o.status==='approved'){
+   acts='<div class="acts"><button class="done" onclick="ostatus(\''+esc(o.id)+'\',\'completed\')">✓ ডেলিভারি সম্পন্ন</button>'+
+        '<button class="bad" onclick="ostatus(\''+esc(o.id)+'\',\'refunded\')">বাতিল / রিফান্ড</button></div>';
+  }
+  var pay=o.payWith==='wallet'?'ওয়ালেট ব্যালেন্স':(o.payWith==='rupantorpay'?'RupantorPay':esc(o.method||'সরাসরি পেমেন্ট'));
+  return '<div class="item"><div class="row"><div class="title">'+esc(o.packageLabel||o.packageName||'প্যাকেজ')+'</div>'+
+   '<span class="badge b-'+esc(o.status)+'">'+esc(LABEL[o.status]||o.status)+'</span></div>'+
+   '<div class="meta"><span class="uid">UID: '+esc(o.uid)+'</span><br>দাম: <b>'+esc(o.price)+'৳</b> · '+pay+
+   (o.trxId?'<br>TrxID: '+esc(o.trxId):'')+'<br>'+esc(o.email||'')+'<br>'+fmtTime(o.createdAt)+'</div>'+acts+'</div>';
+ }).join(''):'<div class="item empty">এই তালিকায় কোনো অর্ডার নেই</div>';
+}
+function renderPayments(){
+ el('pays').innerHTML=payments.length?payments.map(function(p){
+  var acts='';
+  if(p.status==='pending'&&!p.orderId){
+   acts='<div class="acts"><button class="done" onclick="act(\'/api/admin/payments/'+esc(p.id)+'/approve\')">অনুমোদন</button>'+
+        '<button class="bad" onclick="act(\'/api/admin/payments/'+esc(p.id)+'/reject\')">বাতিল</button></div>';
+  }
+  return '<div class="item"><div class="row"><div class="title">'+esc(p.amount)+'৳</div>'+
+   '<span class="badge b-'+esc(p.status)+'">'+esc(LABEL[p.status]||p.status)+'</span></div>'+
+   '<div class="meta">'+esc(p.method||'')+(p.orderId?' · অর্ডারের পেমেন্ট':' · Add Money')+
+   (p.senderNumber?'<br>নম্বর: '+esc(p.senderNumber):'')+(p.trxId?'<br>TrxID: '+esc(p.trxId):'')+
+   '<br>'+esc(p.email||'')+'<br>'+fmtTime(p.createdAt)+'</div>'+acts+'</div>';
+ }).join(''):'<div class="item empty">কোনো পেমেন্ট নেই</div>';
+}
+function act(p){if(p.indexOf('/reject')>0&&!confirm('এই পেমেন্ট বাতিল করবেন?'))return;
+ api(p,{method:'POST',body:'{}'}).then(function(){msg('হয়ে গেছে');load()}).catch(function(e){showErr('panelErr',e.message)});}
+function ostatus(id,st){
+ var q=st==='completed'?'ডায়মন্ড পাঠানো হয়ে গেছে? অর্ডার Complete করবেন?':'অর্ডার বাতিল/রিফান্ড করবেন? ওয়ালেটের অর্ডার হলে টাকা ব্যালেন্সে ফিরবে। সরাসরি পেমেন্ট হলে নিজে টাকা ফেরত দিতে হবে।';
+ if(!confirm(q))return;
+ api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})})
+ .then(function(){msg(st==='completed'?'অর্ডার Complete হয়েছে':'অর্ডার বাতিল/রিফান্ড হয়েছে');load()})
+ .catch(function(e){showErr('panelErr',e.message)});
+}
+function load(){
+ showErr('panelErr','');
+ Promise.all([api('/api/admin/orders'),api('/api/admin/payments')]).then(function(r){
+  orders=r[0].orders||[];payments=r[1].payments||[];openPanel();renderTabs();renderOrders();renderPayments();
+ }).catch(function(e){
+  if(e.status===401){logout();showErr('loginErr','আবার পাসওয়ার্ড দিয়ে লগইন করুন');}
+  else showErr('panelErr',e.message);
+ });
+}
+if(tok){openPanel();load();}
+</script></body></html>`);
 }
 
 async function handleApi(req, res, pathname, query) {
