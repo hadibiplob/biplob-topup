@@ -1178,7 +1178,7 @@ function inFilter(o){
 function count(f){var old=filter;filter=f;var n=orders.filter(inFilter).length;filter=old;return n}
 function renderTabs(){
  var defs=[['pending','Pending'],['approved','Approved'],['completed','Complete'],['failed','Failed'],['all','সব']];
- el('tabs').innerHTML=defs.map(function(d){return '<button class="tab'+(filter===d[0]?' on':'')+'" onclick="setFilter(\''+d[0]+'\')">'+d[1]+'<span class="n">'+count(d[0])+'</span></button>'}).join('');
+ el('tabs').innerHTML=defs.map(function(d){return '<button class="tab'+(filter===d[0]?' on':'')+'" onclick="setFilter(\\\''+d[0]+'\\\')">'+d[1]+'<span class="n">'+count(d[0])+'</span></button>'}).join('');
 }
 function setFilter(f){filter=f;renderTabs();renderOrders()}
 function fmtTime(v){if(!v)return'';var d=new Date(v);return isNaN(d)?esc(v):d.toLocaleString('bn-BD',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}
@@ -1187,8 +1187,8 @@ function renderOrders(){
  el('ords').innerHTML=list.length?list.map(function(o){
   var acts='';
   if(o.status==='pending'||o.status==='approved'){
-   acts='<div class="acts"><button class="done" onclick="ostatus(\''+esc(o.id)+'\',\'completed\')">✓ ডেলিভারি সম্পন্ন</button>'+
-        '<button class="bad" onclick="ostatus(\''+esc(o.id)+'\',\'refunded\')">বাতিল / রিফান্ড</button></div>';
+   acts='<div class="acts"><button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডেলিভারি সম্পন্ন</button>'+
+        '<button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'refunded\\')">বাতিল / রিফান্ড</button></div>';
   }
   var pay=o.payWith==='wallet'?'ওয়ালেট ব্যালেন্স':(o.payWith==='rupantorpay'?'RupantorPay':esc(o.method||'সরাসরি পেমেন্ট'));
   return '<div class="item"><div class="row"><div class="title">'+esc(o.packageLabel||o.packageName||'প্যাকেজ')+'</div>'+
@@ -1201,8 +1201,8 @@ function renderPayments(){
  el('pays').innerHTML=payments.length?payments.map(function(p){
   var acts='';
   if(p.status==='pending'&&!p.orderId){
-   acts='<div class="acts"><button class="done" onclick="act(\'/api/admin/payments/'+esc(p.id)+'/approve\')">অনুমোদন</button>'+
-        '<button class="bad" onclick="act(\'/api/admin/payments/'+esc(p.id)+'/reject\')">বাতিল</button></div>';
+   acts='<div class="acts"><button class="done" onclick="act(\\'/api/admin/payments/'+esc(p.id)+'/approve\\')">অনুমোদন</button>'+
+        '<button class="bad" onclick="act(\\'/api/admin/payments/'+esc(p.id)+'/reject\\')">বাতিল</button></div>';
   }
   return '<div class="item"><div class="row"><div class="title">'+esc(p.amount)+'৳</div>'+
    '<span class="badge b-'+esc(p.status)+'">'+esc(LABEL[p.status]||p.status)+'</span></div>'+
