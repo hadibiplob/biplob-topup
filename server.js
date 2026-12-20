@@ -901,7 +901,7 @@ async function handlePaymentApi(req, res, pathname) {
         if (balanceOf(l, user.sub) < pkg.price) throw new Error('ওয়ালেটে যথেষ্ট ব্যালেন্স নেই');
         l.balances[user.sub] = balanceOf(l, user.sub) - pkg.price;
       } else if (trxUsed(l, trxId)) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
-      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: payWith === 'wallet' ? 'wallet' : 'direct', method: method, senderNumber: sender, trxId: trxId, status: 'pending', createdAt: new Date().toISOString() };
+      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: payWith === 'wallet' ? 'wallet' : 'direct', method: method, senderNumber: sender, trxId: trxId, status: payWith === 'wallet' ? 'approved' : 'pending', createdAt: new Date().toISOString() };
       l.orders.push(o);
       return { order: o, balance: balanceOf(l, user.sub), message: 'অর্ডার পেয়েছি। পেমেন্ট যাচাই করে ডেলিভারি দেওয়া হবে।' };
     });

@@ -419,6 +419,19 @@ footer .about h2{margin:0 0 6px;font-size:24px;font-weight:800;letter-spacing:-.
 .toast{position:fixed;left:50%;bottom:104px;transform:translate(-50%,20px);z-index:120;max-width:calc(100% - 40px);padding:12px 18px;border-radius:14px;background:#0f172a;color:#fff;font-size:14px;font-weight:600;text-align:center;opacity:0;pointer-events:none;transition:.3s}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
+.po-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.po .po-in{padding:14px 12px;min-height:74px;display:flex;flex-direction:column;justify-content:center;gap:4px}
+.po .po-foot{background:#eef3ff;color:#52607a;font-weight:700;font-size:13px;padding:8px 12px}
+.po.on{border-color:var(--v);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.po.on .po-foot{background:var(--v);color:#fff}
+.po.on:before{content:"✓";position:absolute;top:0;left:0;background:var(--v);color:#fff;font-size:11px;font-weight:900;padding:3px 8px;border-radius:0 0 10px 0;z-index:2}
+.po .zw{font-size:17px;font-weight:900;color:#0f172a}.po .zw em{font-style:normal;color:var(--v)}
+.po .zb{font-size:13px;color:#52607a;font-weight:700}
+.po .po-in{min-height:92px}
+.wsvg{width:64px;height:48px}
+.mfs.big{gap:6px}.mfs.big .mf{width:52px;height:44px;border-radius:8px;font-size:12px;flex-direction:column;gap:1px}
+.mfs.big .mf small{font-size:8px;font-weight:700;opacity:.85}
+.mf.bk{background:#fff7fa}.mf.ng{background:#fff8f5}.mf.rk{background:#8c2a8f}
 /* ===== compact sizing for FF LIKES view ===== */
 #ffView{padding-left:10px;padding-right:10px;padding-bottom:120px}
 .pv-back{margin-top:10px;padding:6px 12px;font-size:12px}
@@ -3238,6 +3251,16 @@ setInterval(fetchFreshAccountConfig, 15000);
   function api(path){ return fetch(path).then(function(r){return r.json().then(function(d){ if(!r.ok) throw new Error(d.error||''); return d; });}); }
   // Direct package purchase via RupantorPay: pay exact package price now.
   var BUYMAP={buyBtn:['ff','pkGrid','uid'],uidBuy:['uid','uidPkGrid','uidInp'],wmBuy:['wm','wmPkGrid','wmInp'],wlBuy:['wl','wlPkGrid','wlInp'],luBuy:['lu','luPkGrid','luInp'],inBuy:['in','inPkGrid','inInp']};
+  // Step 3 payment option cards: Wallet Pay / Instant Pay (default Instant)
+  Object.keys(BUYMAP).forEach(function(id){ var b=el(id); if(!b||el(id+'Po')) return;
+    var wrap=document.createElement('div'); wrap.className='po-grid'; wrap.id=id+'Po';
+    var walletSvg='<svg class="wsvg" viewBox="0 0 96 72" aria-hidden="true"><rect x="6" y="14" width="84" height="52" rx="12" fill="#155eef"/><rect x="6" y="14" width="84" height="16" rx="8" fill="#f59e0b"/><rect x="58" y="36" width="32" height="18" rx="9" fill="#0b3aa8"/><circle cx="68" cy="45" r="5" fill="#fff"/><rect x="16" y="38" width="28" height="6" rx="3" fill="#bfdbfe"/><rect x="16" y="50" width="20" height="6" rx="3" fill="#93c5fd"/></svg>';
+    wrap.innerHTML='<button type="button" class="po" data-pay="wallet"><span class="po-in">'+walletSvg+'<span class="zw">ZAMIDAR <em>ওয়ালেট</em></span><span class="zb">ব্যালেন্স ৳ <b class="poBal">0.00</b></span></span><span class="po-foot">Wallet Pay</span></button>'
+      +'<button type="button" class="po on" data-pay="instant"><span class="po-in"><span class="mfs big"><span class="mf bk">bKash<small>বিকাশ</small></span><span class="mf ng">নগদ<small>Nagad</small></span><span class="mf rk">রকেট<small>Rocket</small></span></span><span class="zb">সরাসরি পেমেন্ট করুন</span></span><span class="po-foot">Instant Pay</span></button>';
+    b.parentNode.insertBefore(wrap,b);
+    wrap.querySelectorAll('.po').forEach(function(c){ c.addEventListener('click',function(){ wrap.querySelectorAll('.po').forEach(function(x){x.classList.remove('on')}); c.classList.add('on'); }); });
+  });
+  function payChoice(id){ var w=el(id+'Po'); var c=w?w.querySelector('.po.on'):null; return c?c.dataset.pay:'instant'; }
   Object.keys(BUYMAP).forEach(function(id){ var b=el(id); if(!b) return; var cfg=BUYMAP[id];
     b.textContent='অর্ডার করুন'; b.removeAttribute('href'); b.removeAttribute('aria-disabled'); b.style.cursor='pointer';
     b.addEventListener('click',function(e){ e.preventDefault(); e.stopImmediatePropagation();
@@ -3245,7 +3268,21 @@ setInterval(fetchFreshAccountConfig, 15000);
       if(!selPk){ toast2('আগে একটি প্যাকেজ সিলেক্ট করুন'); if(grid) grid.scrollIntoView({behavior:'smooth',block:'center'}); return; }
       var inp=el(cfg[2]), uid=inp?inp.value.trim():'';
       if(!/^\d{5,15}$/.test(uid)){ toast2('সঠিক প্লেয়ার আইডি দিন'); if(inp){ inp.scrollIntoView({behavior:'smooth',block:'center'}); inp.focus(); } return; }
-      if(b.dataset.busy) return; b.dataset.busy='1'; var oldTxt=b.textContent; b.textContent='পেমেন্ট পেজ তৈরি হচ্ছে...';
+      if(b.dataset.busy) return; b.dataset.busy='1'; var oldTxt=b.textContent;
+      if(payChoice(id)==='wallet'){
+        b.textContent='অর্ডার হচ্ছে...';
+        fetch('/api/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productKey:cfg[0],packageName:selPk.dataset.name,uid:uid,payWith:'wallet'})})
+          .then(function(r){ return r.json().then(function(d){ return {ok:r.ok,status:r.status,d:d}; }); })
+          .then(function(x){
+            delete b.dataset.busy; b.textContent=oldTxt;
+            if(x.ok){ toast2('অর্ডার হয়েছে! ডেলিভারি শীঘ্রই দেওয়া হবে।'); if(x.d.balance!=null) paintBalance(x.d.balance); else refreshBalance(); location.hash='my-orders'; return; }
+            if(x.status===401){ toast2('আগে Google দিয়ে লগইন করুন'); location.hash='login'; }
+            else toast2(x.d.error||'অর্ডার করা যায়নি');
+          })
+          .catch(function(){ delete b.dataset.busy; b.textContent=oldTxt; toast2('যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); });
+        return;
+      }
+      b.textContent='পেমেন্ট পেজ তৈরি হচ্ছে...';
       fetch('/api/rupantor/order-checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({productKey:cfg[0],packageName:selPk.dataset.name,uid:uid})})
         .then(function(r){ return r.json().then(function(d){ return {ok:r.ok,status:r.status,d:d}; }); })
         .then(function(x){
@@ -3258,7 +3295,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     },true); });
   document.querySelectorAll('.hint.warnx').forEach(function(x){ x.style.display='none'; });
   function paintBalance(v){ if(el('amBal')) el('amBal').textContent=v; if(el('acBal')) el('acBal').textContent=v;
-    ['uidBal','wmBal','wlBal','luBal','inBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); });
+    ['uidBal','wmBal','wlBal','luBal','inBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); }); document.querySelectorAll('.poBal').forEach(function(x){ x.textContent=Number(v||0).toFixed(2); });
     ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
   function refreshBalance(){ api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){}); }
   refreshBalance();
