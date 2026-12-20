@@ -193,9 +193,10 @@
       "method": "rupantorpay",
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
+      "status": "refunded",
       "createdAt": "2026-12-20T22:43:40.923Z",
-      "paymentId": "pay_mxwfn6rf039b7642"
+      "paymentId": "pay_mxwfn6rf039b7642",
+      "updatedAt": "2026-12-20T22:48:42.807Z"
     }
   ],
   "balances": {
