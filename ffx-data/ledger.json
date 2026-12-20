@@ -1,0 +1,17 @@
+{
+  "payments": [
+    {
+      "id": "pay_mxw0i6kp38e353c2",
+      "userSub": "116216270091610800245",
+      "email": "b8471381@gmail.com",
+      "method": "rupantorpay",
+      "amount": 25,
+      "senderNumber": "",
+      "trxId": "",
+      "status": "pending",
+      "createdAt": "2026-12-20T15:39:53.162Z"
+    }
+  ],
+  "orders": [],
+  "balances": {}
+}
