@@ -8,8 +8,9 @@
       "amount": 25,
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
-      "createdAt": "2026-12-20T15:39:53.162Z"
+      "status": "approved",
+      "createdAt": "2026-12-20T15:39:53.162Z",
+      "approvedAt": "2026-12-20T22:06:01.261Z"
     },
     {
       "id": "pay_mxw13u1g47ab6c35",
@@ -124,5 +125,7 @@
       "updatedAt": "2026-12-20T22:05:09.877Z"
     }
   ],
-  "balances": {}
+  "balances": {
+    "116216270091610800245": 25
+  }
 }
