@@ -96,9 +96,10 @@
       "method": "rupantorpay",
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
+      "status": "refunded",
       "createdAt": "2026-12-20T16:24:05.128Z",
-      "paymentId": "pay_mxw230ug9d9b2b65"
+      "paymentId": "pay_mxw230ug9d9b2b65",
+      "updatedAt": "2026-12-20T22:05:16.408Z"
     },
     {
       "id": "ord_mxwdpvqi55cd8e6d",
