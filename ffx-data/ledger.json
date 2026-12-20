@@ -107,8 +107,9 @@
       "amount": 500,
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
-      "createdAt": "2026-12-20T22:10:44.500Z"
+      "status": "approved",
+      "createdAt": "2026-12-20T22:10:44.500Z",
+      "approvedAt": "2026-12-20T22:11:17.438Z"
     }
   ],
   "orders": [
@@ -168,6 +169,6 @@
     }
   ],
   "balances": {
-    "116216270091610800245": 25
+    "116216270091610800245": 525
   }
 }
