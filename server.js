@@ -556,7 +556,7 @@ function isAuthed(req) {
 function googleEnv(name){ const v=(process.env[name]||'').trim(); return (v && v!=='FF') ? v : ''; }
 const GOOGLE_ID = googleEnv('GOOGLE_ID') || googleEnv('GOOGLE-ID');
 const GOOGLE_SECRET = googleEnv('GOOGLE_SECRET') || googleEnv('GOOGLE-SECRET');
-const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI || 'https://biplob-topup.onrender.com/auth/google/callback').trim();
+const GOOGLE_REDIRECT_URI = (process.env.GOOGLE_REDIRECT_URI || 'https://zamidartopup.com/auth/google/callback').trim();
 const USER_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
 const USER_SECRET = crypto.createHash('sha256').update('ffx-user-session:' + (GOOGLE_SECRET || ADMIN_PASSWORD || 'dev-only')).digest();
 function b64url(buf){ return Buffer.from(buf).toString('base64').replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
