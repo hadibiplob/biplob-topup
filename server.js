@@ -841,6 +841,7 @@ async function handlePaymentApi(req, res, pathname) {
         const o = l.orders.find(function (x) { return x.id === om[1]; });
         if (!o) throw new Error('অর্ডার পাওয়া যায়নি');
         if (['completed', 'delivered', 'rejected', 'refunded'].indexOf(o.status) !== -1) throw new Error('অর্ডার আগেই শেষ (' + o.status + ')');
+        if ((st === 'completed' || st === 'delivered') && o.status !== 'approved') throw new Error('টাকা আসেনি (Pending) — এই অর্ডারে ডেলিভারি সম্পন্ন করা যাবে না');
         // Refund wallet-paid orders back to balance exactly once.
         if ((st === 'rejected' || st === 'refunded') && o.payWith === 'wallet' && !o.refundedToWallet) {
           l.balances[o.userSub] = balanceOf(l, o.userSub) + o.price;
@@ -1168,7 +1169,7 @@ function login(){
 }
 function logout(){tok='';localStorage.removeItem('ffx_admin');el('panel').style.display='none';el('loginBox').style.display='block';el('logoutBtn').style.display='none'}
 function openPanel(){el('loginBox').style.display='none';el('panel').style.display='block';el('logoutBtn').style.display='block'}
-var LABEL={pending:'অপেক্ষমাণ',approved:'পেমেন্ট হয়েছে',completed:'সম্পন্ন',delivered:'সম্পন্ন',rejected:'ব্যর্থ/বাতিল',refunded:'রিফান্ড'};
+var LABEL={pending:'টাকা আসেনি',approved:'টাকা এসেছে — ডেলিভারি বাকি',completed:'সম্পন্ন',delivered:'সম্পন্ন',rejected:'ব্যর্থ/বাতিল',refunded:'রিফান্ড'};
 function inFilter(o){
  if(filter==='all')return true;
  if(filter==='completed')return o.status==='completed'||o.status==='delivered';
@@ -1177,7 +1178,7 @@ function inFilter(o){
 }
 function count(f){var old=filter;filter=f;var n=orders.filter(inFilter).length;filter=old;return n}
 function renderTabs(){
- var defs=[['pending','Pending'],['approved','Approved'],['completed','Complete'],['failed','Failed'],['all','সব']];
+ var defs=[['pending','Pending · টাকা আসেনি'],['approved','Approved · টাকা এসেছে'],['completed','Complete · শেষ'],['failed','Failed · বাতিল'],['all','সব']];
  el('tabs').innerHTML=defs.map(function(d){return '<button class="tab'+(filter===d[0]?' on':'')+'" onclick="setFilter(\\\''+d[0]+'\\\')">'+d[1]+'<span class="n">'+count(d[0])+'</span></button>'}).join('');
 }
 function setFilter(f){filter=f;renderTabs();renderOrders()}
@@ -1186,9 +1187,12 @@ function renderOrders(){
  var list=orders.filter(inFilter);
  el('ords').innerHTML=list.length?list.map(function(o){
   var acts='';
-  if(o.status==='pending'||o.status==='approved'){
-   acts='<div class="acts"><button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডেলিভারি সম্পন্ন</button>'+
+  if(o.status==='approved'){
+   acts='<div class="acts"><button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডায়মন্ড দিয়েছি — Complete</button>'+
         '<button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'refunded\\')">বাতিল / রিফান্ড</button></div>';
+  } else if(o.status==='pending'){
+   acts='<div class="meta" style="color:#b42318;font-weight:700">⚠ টাকা আসেনি — ডেলিভারি দেবেন না</div>'+
+        '<div class="acts"><button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'rejected\\')">বাতিল করুন</button></div>';
   }
   var pay=o.payWith==='wallet'?'ওয়ালেট ব্যালেন্স':(o.payWith==='rupantorpay'?'RupantorPay':esc(o.method||'সরাসরি পেমেন্ট'));
   return '<div class="item"><div class="row"><div class="title">'+esc(o.packageLabel||o.packageName||'প্যাকেজ')+'</div>'+
