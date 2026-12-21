@@ -181,8 +181,9 @@
       "amount": 100,
       "senderNumber": "",
       "trxId": "",
-      "status": "pending",
-      "createdAt": "2026-12-21T07:52:52.152Z"
+      "status": "rejected",
+      "createdAt": "2026-12-21T07:52:52.152Z",
+      "rejectedAt": "2026-12-21T13:55:12.723Z"
     },
     {
       "id": "pay_mxwzjvd2d0fd8413",
