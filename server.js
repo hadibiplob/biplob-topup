@@ -1515,6 +1515,16 @@ function handle(req, res) {
     return sendTerms(res);
   }
 
+  if (req.method === 'GET' && pathname === '/sitemap.xml') {
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>https://zamidartopup.com/</loc></url>\n<url><loc>https://zamidartopup.com/privacy</loc></url>\n<url><loc>https://zamidartopup.com/terms</loc></url>\n</urlset>\n');
+  }
+
+  if (req.method === 'GET' && pathname === '/robots.txt') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nSitemap: https://zamidartopup.com/sitemap.xml\n');
+  }
+
   if (pathname === '/admin/payments') { return adminPaymentsPage(res); }
   if (pathname === '/admin' || pathname === '/admin/') {
     const f = path.join(ROOT_DIR, 'admin.html');
