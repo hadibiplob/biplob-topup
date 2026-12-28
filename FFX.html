@@ -3300,7 +3300,7 @@ setInterval(fetchFreshAccountConfig, 15000);
         .catch(function(){ delete b.dataset.busy; b.textContent=oldTxt; toast2('যোগাযোগ করা যাচ্ছে না, আবার চেষ্টা করুন'); });
     },true); });
   document.querySelectorAll('.hint.warnx').forEach(function(x){ x.style.display='none'; });
-  function paintBalance(v){ if(el('amBal')) el('amBal').textContent=v; if(el('acBal')) el('acBal').textContent=v;
+  function paintBalance(v){ var w=document.querySelector('.wallet'); if(w&&w.lastChild) w.lastChild.textContent=v+'৳'; if(el('amBal')) el('amBal').textContent=v; if(el('acBal')) el('acBal').textContent=v;
     ['uidBal','wmBal','wlBal','luBal','inBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); }); document.querySelectorAll('.poBal').forEach(function(x){ x.textContent=Number(v||0).toFixed(2); });
     ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
   function refreshBalance(){ api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){}); }
