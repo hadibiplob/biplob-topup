@@ -1516,6 +1516,30 @@ function handle(req, res) {
     return sendTerms(res);
   }
 
+
+  if (req.method === 'POST' && pathname === '/api/telegram/webhook') {
+    let body=''; req.on('data',function(c){body+=c; if(body.length>100000) req.destroy();});
+    req.on('end',function(){
+      res.writeHead(200,{'Content-Type':'application/json'}); res.end('{"ok":true}');
+      try{
+        const up=JSON.parse(body||'{}');
+        const msg=up.message||{};
+        const chatId=msg.chat&&msg.chat.id;
+        const text=(msg.text||'').trim();
+        const token=process.env.TELEGRAM_BOT_TOKEN;
+        if(!chatId||!token) return;
+        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 22৳ · 50💎 36৳ · 115💎 79৳\n240💎 158৳ · 610💎 400৳ · 1240💎 800৳\n\nWeekly 155৳ · Monthly 770৳\nWeekly Lite 40৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
+        let reply=prices;
+        if(text==='/start') reply='আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n'+prices;
+        const payload=JSON.stringify({chat_id:chatId,text:reply,reply_markup:{inline_keyboard:[[{text:'🛒 ওয়েবসাইটে অর্ডার করুন',url:'https://zamidartopup.com'}],[{text:'📱 অ্যাপ ডাউনলোড',url:'https://zamidartopup.com/ZamidarTopUp.apk'}],[{text:'💬 সাপোর্ট',url:'https://t.me/aloktopup2'}]]}});
+        const https=require('https');
+        const r=https.request({hostname:'api.telegram.org',path:'/bot'+token+'/sendMessage',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},function(resp){resp.resume();});
+        r.on('error',function(){}); r.end(payload);
+      }catch(e){}
+    });
+    return;
+  }
+
   if (req.method === 'GET' && pathname === '/sitemap.xml') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
     return res.end('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<url><loc>https://zamidartopup.com/</loc></url>\n<url><loc>https://zamidartopup.com/privacy</loc></url>\n<url><loc>https://zamidartopup.com/terms</loc></url>\n</urlset>\n');
