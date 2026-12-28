@@ -1629,3 +1629,13 @@ server.listen(PORT, '0.0.0.0', () => {
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');
 });
+// Telegram bot webhook auto-set
+(function(){
+  var token=process.env.TELEGRAM_BOT_TOKEN;
+  if(!token) return;
+  var https=require('https');
+  var payload=JSON.stringify({url:'https://zamidartopup.com/api/telegram/webhook'});
+  var r=https.request({hostname:'api.telegram.org',path:'/bot'+token+'/setWebhook',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},function(resp){resp.resume();});
+  r.on('error',function(){}); r.end(payload);
+})();
+
