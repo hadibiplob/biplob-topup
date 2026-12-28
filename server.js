@@ -1514,7 +1514,7 @@ function handle(req, res) {
         const text=(msg.text||'').trim();
         const token=process.env.TELEGRAM_BOT_TOKEN;
         if(!chatId||!token) return;
-        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 22৳ · 50💎 36৳ · 115💎 79৳\n240💎 158৳ · 610💎 400৳ · 1240💎 800৳\n\nWeekly 155৳ · Monthly 770৳\nWeekly Lite 40৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
+        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 79৳\n240💎 — 158৳\n610💎 — 400৳\n1240💎 — 800৳\n\nWeekly — 155৳\nMonthly — 770৳\nWeekly Lite — 40৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
         let reply=prices;
         if(text==='/start') reply='আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n'+prices;
         const payload=JSON.stringify({chat_id:chatId,text:reply,reply_markup:{inline_keyboard:[[{text:'🛒 ওয়েবসাইটে অর্ডার করুন',url:'https://zamidartopup.com'}],[{text:'📱 অ্যাপ ডাউনলোড',url:'https://zamidartopup.com/ZamidarTopUp.apk'}],[{text:'💬 সাপোর্ট',url:'https://t.me/aloktopup2'}]]}});
