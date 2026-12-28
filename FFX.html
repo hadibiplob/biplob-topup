@@ -1671,7 +1671,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <section class="dl">
       <div class="pi"><svg class="i"><use href="#phone"/></svg></div>
       <h3>DOWNLOAD OUR MOBILE APP</h3>
-      <a class="play" href="#">
+      <a class="play" href="#" id="installAppBtn">
         <svg viewBox="0 0 108 120"><path fill="#00c3ff" d="M0 8L64 60 0 112z"/><path fill="#00e676" d="M6 2L92 50 64 60z"/><path fill="#ffc400" d="M92 50L108 60 92 70 64 60z"/><path fill="#ff3d54" d="M6 118L92 70 64 60z"/></svg>
         <span><small>GET IT ON</small><b>Google Play</b></span>
       </a>
@@ -3347,5 +3347,20 @@ setInterval(fetchFreshAccountConfig, 15000);
 })();
 </script>
 <script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}</script>
+<script>
+(function(){
+  var deferred=null;
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; });
+  window.addEventListener('appinstalled',function(){ deferred=null; var b=document.getElementById('installAppBtn'); if(b){ b.querySelector('b').textContent='Installed'; } });
+  document.addEventListener('click',function(e){
+    var b=e.target.closest?e.target.closest('#installAppBtn'):null;
+    if(!b) return;
+    e.preventDefault();
+    if(window.matchMedia('(display-mode: standalone)').matches){ alert('অ্যাপটি ইতিমধ্যে ইনস্টল করা আছে।'); return; }
+    if(deferred){ deferred.prompt(); deferred.userChoice.then(function(){ deferred=null; }); return; }
+    alert('ইনস্টল করতে Chrome-এর উপরের তিনটা ডটে চাপ দিয়ে “Install app” বেছে নিন।');
+  });
+})();
+</script>
 </body>
 </html>
