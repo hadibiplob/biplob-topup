@@ -10,7 +10,12 @@
 <meta http-equiv="Expires" content="0">
 <link rel="icon" type="image/jpeg" href="/favicon.jpg">
 <link rel="shortcut icon" href="/favicon.jpg">
-<link rel="apple-touch-icon" href="/favicon.jpg">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#1d4ed8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zamidar">
 <meta property="og:image" content="https://zamidartopup.com/favicon.jpg">
 <meta name="description" content="Zamidar TopUp - বাংলাদেশে Free Fire ডায়মন্ড টপ আপ। UID TopUp, Weekly, Monthly, Weekly Lite, Level Up Pass বিকাশ, নগদ, রকেটে সহজে কিনুন।">
 <meta name="keywords" content="Zamidar TopUp, zamidar top up, Free Fire diamond top up Bangladesh, FF diamond BD, UID topup, Weekly Monthly, বিকাশ ডায়মন্ড টপ আপ">
@@ -3341,5 +3346,6 @@ setInterval(fetchFreshAccountConfig, 15000);
   }catch(e){}
 })();
 </script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){});});}</script>
 </body>
 </html>
