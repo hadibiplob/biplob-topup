@@ -1503,20 +1503,6 @@ function handle(req, res) {
     return handleGoogleAuth(req, res, pathname, query);
   }
 
-  if (pathname.startsWith('/api/')) {
-    let query; try { query = new URL(req.url, 'http://localhost').searchParams; } catch (e) { query = new URLSearchParams(); }
-    return handleApi(req, res, pathname, query);
-  }
-
-  if (req.method === 'GET' && (pathname === '/privacy' || pathname === '/privacy/')) {
-    return sendPrivacy(res);
-  }
-
-  if (req.method === 'GET' && (pathname === '/terms' || pathname === '/terms/')) {
-    return sendTerms(res);
-  }
-
-
   if (req.method === 'POST' && pathname === '/api/telegram/webhook') {
     let body=''; req.on('data',function(c){body+=c; if(body.length>100000) req.destroy();});
     req.on('end',function(){
@@ -1539,6 +1525,20 @@ function handle(req, res) {
     });
     return;
   }
+
+  if (pathname.startsWith('/api/')) {
+    let query; try { query = new URL(req.url, 'http://localhost').searchParams; } catch (e) { query = new URLSearchParams(); }
+    return handleApi(req, res, pathname, query);
+  }
+
+  if (req.method === 'GET' && (pathname === '/privacy' || pathname === '/privacy/')) {
+    return sendPrivacy(res);
+  }
+
+  if (req.method === 'GET' && (pathname === '/terms' || pathname === '/terms/')) {
+    return sendTerms(res);
+  }
+
 
   if (req.method === 'GET' && pathname === '/sitemap.xml') {
     res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
