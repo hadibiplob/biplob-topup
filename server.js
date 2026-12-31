@@ -372,8 +372,9 @@ function esc(s) {
 
 function packagesHtml(list) {
   return list.map(function (p) {
-    return '        <button type="button" class="pk" data-name="' + esc(p.name) + '" data-price="' + esc(p.price) +
-      '"><span>' + esc(p.label) + '</span><b>BDT ' + esc(p.price) + '</b></button>';
+    const price = (typeof SELL_PRICES !== 'undefined' && SELL_PRICES[p.name]) || p.price;
+    return '        <button type="button" class="pk" data-name="' + esc(p.name) + '" data-price="' + esc(price) +
+      '"><span>' + esc(p.label) + '</span><b>BDT ' + esc(price) + '</b></button>';
   }).join('\n');
 }
 
@@ -789,11 +790,257 @@ function findPackage(productKey, packageName) {
     const c = (config.prod && config.prod[k]) || {};
     const list = c.packages || (defs[k] && defs[k].packages) || [];
     const hit = list.find(function (p) { return p.name === packageName || p.label === packageName; });
-    if (hit) return { productKey: k, name: hit.name, label: hit.label, price: Number(hit.price) };
+    if (hit) return { productKey: k, name: hit.name, label: hit.label, price: SELL_PRICES[hit.name] || Number(hit.price) };
   }
   return null;
 }
 function publicPayment(p) { return p; }
+
+// ===== AroraShop Reseller API (auto delivery) =====
+// Key lives only in Render env ARORA_API_KEY. Never log it, never send it to browser.
+// Prices USD (checked 2026-12-31). Package ids are resolved live from
+// GET /products/9 by name, so an id change on Arora's side does not break us.
+const ARORA_API_KEY = (process.env.ARORA_API_KEY || '').trim();
+const ARORA_API_BASE = (process.env.ARORA_API_BASE || 'https://reseller.arorashop.com/api/v1').replace(/\/$/, '');
+const ARORA_PRODUCT_ID = String(process.env.ARORA_PRODUCT_ID || '9');
+// Canonical BDT sell prices. These win over any old admin-saved package prices.
+const SELL_PRICES = {
+  '25 Diamond': 22, '50 Diamond': 36, '115 Diamond': 76, '240 Diamond': 155,
+  '355 Diamond': 230, '480 Diamond': 306, '610 Diamond': 395, '850 Diamond': 540,
+  '1240 Diamond': 790, '2530 Diamond': 1535, '5060 Diamond': 3070, '10120 Diamond': 6140,
+  'WEEKLY': 152, '2X WEEKLY': 304, '3X WEEKLY': 456,
+  'MONTHLY': 765, '2X MONTHLY': 1530, '1X WEEKLY+1X MONTHLY': 917, '3X WEEKLY+1X MONTHLY': 1221,
+  '1X Weekly Lite': 42, '2X Weekly Lite': 84, '3X Weekly Lite': 126, '5X Weekly Lite': 210,
+  'Level Up Package - Level 6': 45, 'Level Up Package - Level 10': 78,
+  'Level Up Package - Level 15': 78, 'Level Up Package - Level 20': 78,
+  'Level Up Package - Level 25': 78, 'Level Up Package - Level 30': 110,
+  'Full Level Up (1270 Diamond)': 467
+};
+// Site package -> Arora packs to order. usd = expected unit price (price-rise guard).
+function aroraPack(name, usd, qty) { return { aroraName: name, usd: usd, quantity: qty || 1 }; }
+const ARORA_MAP = {
+  '25 Diamond': [aroraPack('25 Diamonds', 0.1576)],
+  '50 Diamond': [aroraPack('50 Diamonds', 0.2710)],
+  '115 Diamond': [aroraPack('115 Diamonds', 0.5903)],
+  '240 Diamond': [aroraPack('240 Diamonds', 1.1745)],
+  '355 Diamond': [aroraPack('240 Diamonds', 1.1745), aroraPack('115 Diamonds', 0.5903)],
+  '480 Diamond': [aroraPack('480 Diamonds', 2.3489)],
+  '610 Diamond': [aroraPack('610 Diamonds', 2.9670)],
+  '850 Diamond': [aroraPack('850 Diamonds', 4.1415)],
+  '1240 Diamond': [aroraPack('1240 Diamonds', 5.9340)],
+  '2530 Diamond': [aroraPack('2530 Diamonds', 11.9092)],
+  '5060 Diamond': [aroraPack('2530 Diamonds', 11.9092, 2)],
+  '10120 Diamond': [aroraPack('2530 Diamonds', 11.9092, 4)],
+  'WEEKLY': [aroraPack('Weekly', 1.1848)],
+  '2X WEEKLY': [aroraPack('Weekly', 1.1848, 2)],
+  '3X WEEKLY': [aroraPack('Weekly', 1.1848, 3)],
+  'MONTHLY': [aroraPack('Monthly', 5.8619)],
+  '2X MONTHLY': [aroraPack('Monthly', 5.8619, 2)],
+  '1X WEEKLY+1X MONTHLY': [aroraPack('Weekly', 1.1848), aroraPack('Monthly', 5.8619)],
+  '3X WEEKLY+1X MONTHLY': [aroraPack('Weekly', 1.1848, 3), aroraPack('Monthly', 5.8619)],
+  '1X Weekly Lite': [aroraPack('Weekly Lite', 0.3297)],
+  '2X Weekly Lite': [aroraPack('Weekly Lite', 0.3297, 2)],
+  '3X Weekly Lite': [aroraPack('Weekly Lite', 0.3297, 3)],
+  '5X Weekly Lite': [aroraPack('Weekly Lite', 0.3297, 5)],
+  'Level Up Package - Level 6': [aroraPack('Level Up 6', 0.3194)],
+  'Level Up Package - Level 10': [aroraPack('Level Up 10', 0.5667)],
+  'Level Up Package - Level 15': [aroraPack('Level Up 15', 0.5667)],
+  'Level Up Package - Level 20': [aroraPack('Level Up 20', 0.5667)],
+  'Level Up Package - Level 25': [aroraPack('Level Up 25', 0.5667)],
+  'Level Up Package - Level 30': [aroraPack('Level Up 30', 0.8036)],
+  'Full Level Up (1270 Diamond)': [
+    aroraPack('Level Up 6', 0.3194), aroraPack('Level Up 10', 0.5667),
+    aroraPack('Level Up 15', 0.5667), aroraPack('Level Up 20', 0.5667),
+    aroraPack('Level Up 25', 0.5667), aroraPack('Level Up 30', 0.8036)
+  ]
+};
+const STOCK_OUT_KEYS = ['ff', 'in']; // FF Likes + Indonesia: visible, Stock Out, not orderable
+
+async function aroraFetch(method, pathname, body) {
+  let r;
+  try {
+    r = await fetch(ARORA_API_BASE + pathname, {
+      method: method,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ARORA_API_KEY },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (e) { const err = new Error('Arora সার্ভারে যোগাযোগ করা যাচ্ছে না'); err.code = 'network'; throw err; }
+  let data = null;
+  try { data = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, data: data || {} };
+}
+function normPackName(s) {
+  return String(s || '').toLowerCase().replace(/free fire bd cheap/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+let aroraPackCache = { at: 0, map: null };
+async function aroraPackageIds() {
+  if (aroraPackCache.map && Date.now() - aroraPackCache.at < 15 * 60 * 1000) return aroraPackCache.map;
+  const r = await aroraFetch('GET', '/products/' + encodeURIComponent(ARORA_PRODUCT_ID));
+  if (!r.ok) { const e = new Error('Arora প্যাকেজ তালিকা পাওয়া যায়নি (' + r.status + ')'); e.code = 'products_' + r.status; throw e; }
+  const prod = (r.data && (r.data.product || r.data.data)) || r.data || {};
+  const packs = prod.packages || r.data.packages || [];
+  const map = {};
+  packs.forEach(function (p) {
+    if (p && p.id !== undefined && p.name) map[normPackName(p.name)] = { id: p.id, price: Number(p.price), inStock: p.in_stock !== false };
+  });
+  if (!Object.keys(map).length) { const e = new Error('Arora প্যাকেজ তালিকা খালি এসেছে'); e.code = 'products_empty'; throw e; }
+  aroraPackCache = { at: Date.now(), map: map };
+  return map;
+}
+function aroraOrderStatus(data) {
+  const o = (data && (data.order || data.data)) || data || {};
+  const s = String(o.status || '').toLowerCase();
+  if (['completed', 'delivered', 'complete', 'success'].indexOf(s) !== -1) return 'completed';
+  if (['refunded', 'failed', 'cancelled', 'canceled', 'rejected'].indexOf(s) !== -1) return 'failed';
+  if (['partial'].indexOf(s) !== -1) return 'partial';
+  return 'pending'; // pending / processing / review / unknown: keep waiting, never reorder blind
+}
+function sleepMs(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+// Deliver one approved order via Arora. Safe to call repeatedly:
+// same reference = Arora returns the first order, never charges twice.
+// Customer money is never lost here: on any failure the order stays
+// 'approved' with deliveryStatus/deliveryError visible in admin.
+const delivering = new Set();
+async function deliverOrder(orderId) {
+  if (!orderId || delivering.has(orderId)) return { skipped: true };
+  delivering.add(orderId);
+  try {
+    const l0 = await enqueue(function () { return loadLedger(); });
+    const o0 = l0.orders.find(function (x) { return x.id === orderId; });
+    if (!o0 || o0.status !== 'approved') return { skipped: true };
+    const items = ARORA_MAP[o0.packageName];
+    if (!items) {
+      await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === orderId; });
+        if (o && o.status === 'approved') { o.deliveryStatus = 'manual'; o.deliveryError = 'এই প্যাকেজের অটো ডেলিভারি নেই — নিজে ডেলিভারি দিন'; o.updatedAt = new Date().toISOString(); }
+      });
+      return { manual: true };
+    }
+    if (!ARORA_API_KEY) {
+      await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === orderId; });
+        if (o && o.status === 'approved') { o.deliveryStatus = 'waiting_key'; o.deliveryError = 'Arora API key বসানো হয়নি (Render-এ ARORA_API_KEY দিন)'; o.updatedAt = new Date().toISOString(); }
+      });
+      return { waiting: 'key' };
+    }
+    // Claim + remember per-item generation (bumped only after a confirmed refund,
+    // because a refunded reference can never be re-ordered).
+    const claim = await mutateLedger(function (l) {
+      const o = l.orders.find(function (x) { return x.id === orderId; });
+      if (!o || o.status !== 'approved') return null;
+      o.deliveryStatus = 'sending'; o.deliveryAttempts = (o.deliveryAttempts || 0) + 1;
+      o.deliveryError = ''; o.updatedAt = new Date().toISOString();
+      if (!Array.isArray(o.deliveryItems) || o.deliveryItems.length !== items.length) {
+        o.deliveryItems = items.map(function () { return { gen: 0, status: 'pending', aroraOrderId: '' }; });
+      }
+      return { uid: o.uid, gens: o.deliveryItems.map(function (d) { return d.gen || 0; }) };
+    });
+    if (!claim) return { skipped: true };
+
+    let packIds;
+    try { packIds = await aroraPackageIds(); }
+    catch (e) {
+      await markDelivery(orderId, 'waiting', e.message);
+      return { waiting: e.code || 'products' };
+    }
+
+    let allDone = true, failMsg = '', waitMsg = '';
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const found = packIds[normPackName(it.aroraName)];
+      if (!found) { allDone = false; failMsg = 'Arora-তে প্যাকেজ পাওয়া যায়নি: ' + it.aroraName; continue; }
+      if (!found.inStock) { allDone = false; waitMsg = 'Arora-তে স্টক নেই: ' + it.aroraName; continue; }
+      const reference = (orderId + '-' + i + '-' + claim.gens[i]).slice(0, 64);
+      let r;
+      try {
+        r = await aroraFetch('POST', '/orders', {
+          package_id: found.id,
+          quantity: it.quantity,
+          reference: reference,
+          max_unit_price: (it.usd * 1.05).toFixed(4),
+          fields: { player_id: String(claim.uid) }
+        });
+      } catch (e) { allDone = false; waitMsg = e.message; continue; }
+      if (!r.ok) {
+        allDone = false;
+        const code = String((r.data && (r.data.error || r.data.code)) || '');
+        if (r.status === 402 || code === 'insufficient_balance') waitMsg = 'Arora ওয়ালেটে টাকা নেই — টাকা ভরলেই ডেলিভারি যাবে';
+        else if (r.status === 401 || r.status === 403) waitMsg = 'Arora API key/IP সমস্যা (' + r.status + ')';
+        else if (code === 'out_of_stock' || r.status === 409) waitMsg = 'Arora-তে স্টক/দাম বদলেছে: ' + it.aroraName;
+        else failMsg = 'Arora অর্ডার নেয়নি (' + r.status + (code ? ' ' + code : '') + '): ' + it.aroraName;
+        continue;
+      }
+      let st = aroraOrderStatus(r.data);
+      const aroraId = String(((r.data.order || r.data.data || {}).id) || '');
+      // Poll a pending order briefly; the periodic retry + webhook finish the rest.
+      for (let n = 0; st === 'pending' && n < 6; n++) {
+        await sleepMs(5000);
+        try {
+          const q = await aroraFetch('GET', '/orders?reference=' + encodeURIComponent(reference));
+          if (q.ok) st = aroraOrderStatus(q.data);
+        } catch (e) {}
+      }
+      if (st === 'completed') {
+        await mutateLedger(function (l) {
+          const o = l.orders.find(function (x) { return x.id === orderId; });
+          if (o && o.deliveryItems && o.deliveryItems[i]) { o.deliveryItems[i].status = 'completed'; o.deliveryItems[i].aroraOrderId = aroraId; }
+        });
+      } else if (st === 'failed' || st === 'partial') {
+        allDone = false;
+        failMsg = 'Arora ডেলিভারি ব্যর্থ/রিফান্ড (' + it.aroraName + ') — আবার চেষ্টা বাটন চাপুন বা নিজে দেখুন';
+        await mutateLedger(function (l) {
+          const o = l.orders.find(function (x) { return x.id === orderId; });
+          if (o && o.deliveryItems && o.deliveryItems[i]) {
+            o.deliveryItems[i].status = st; o.deliveryItems[i].aroraOrderId = aroraId;
+            o.deliveryItems[i].gen = (o.deliveryItems[i].gen || 0) + 1; // next try = new reference
+          }
+        });
+      } else { allDone = false; waitMsg = 'Arora ডেলিভারি চলছে (' + it.aroraName + ')'; }
+    }
+
+    if (allDone) {
+      await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === orderId; });
+        if (o && o.status === 'approved') {
+          o.status = 'completed'; o.deliveryStatus = 'delivered'; o.deliveryError = '';
+          o.completedAt = new Date().toISOString(); o.updatedAt = o.completedAt;
+        }
+      });
+      return { delivered: true };
+    }
+    await markDelivery(orderId, failMsg ? 'failed' : 'waiting', failMsg || waitMsg || 'ডেলিভারি বাকি');
+    return { delivered: false, error: failMsg || waitMsg };
+  } catch (e) {
+    try { await markDelivery(orderId, 'waiting', (e && e.message) || 'ডেলিভারি সমস্যা'); } catch (_) {}
+    return { delivered: false, error: e && e.message };
+  } finally { delivering.delete(orderId); }
+}
+async function markDelivery(orderId, status, error) {
+  await mutateLedger(function (l) {
+    const o = l.orders.find(function (x) { return x.id === orderId; });
+    if (o && o.status === 'approved') { o.deliveryStatus = status; o.deliveryError = error || ''; o.updatedAt = new Date().toISOString(); }
+  });
+}
+function triggerDelivery(orderId) {
+  if (!orderId) return;
+  setImmediate(function () { deliverOrder(orderId).catch(function () {}); });
+}
+// Retry stuck approved orders (key added later, wallet refilled, Arora pending).
+async function retryStuckDeliveries() {
+  try {
+    const l = await enqueue(function () { return loadLedger(); });
+    const stuck = l.orders.filter(function (o) {
+      return o.status === 'approved' && ['waiting', 'waiting_key', 'sending', undefined, ''].indexOf(o.deliveryStatus) !== -1;
+    });
+    for (const o of stuck) await deliverOrder(o.id);
+  } catch (e) {}
+}
+setInterval(function () { retryStuckDeliveries(); }, 10 * 60 * 1000).unref();
+setTimeout(function () { retryStuckDeliveries(); }, 60 * 1000).unref();
+
+
 function publicOrder(o) { return o; }
 
 async function handlePaymentApi(req, res, pathname) {
@@ -833,6 +1080,13 @@ async function handlePaymentApi(req, res, pathname) {
       });
       sendJson(res, 200, out); return true;
     }
+    const dm = pathname.match(/^\/api\/admin\/orders\/([^/]+)\/deliver$/);
+    if (req.method === 'POST' && dm) {
+      const out = await deliverOrder(decodeURIComponent(dm[1]));
+      const l = await enqueue(function () { return loadLedger(); });
+      const o = l.orders.find(function (x) { return x.id === decodeURIComponent(dm[1]); });
+      sendJson(res, 200, { result: out, order: o || null }); return true;
+    }
     const om = pathname.match(/^\/api\/admin\/orders\/([^/]+)\/status$/);
     if (req.method === 'POST' && om) {
       const body = await readJson(req, 4096);
@@ -851,6 +1105,7 @@ async function handlePaymentApi(req, res, pathname) {
         o.status = st; o.updatedAt = new Date().toISOString();
         return { order: o, balance: balanceOf(l, o.userSub) };
       });
+      if (st === 'approved') triggerDelivery(om[1]);
       sendJson(res, 200, out); return true;
     }
     sendJson(res, 404, { error: 'Not found' }); return true;
@@ -893,6 +1148,7 @@ async function handlePaymentApi(req, res, pathname) {
     if (!/^\d{5,15}$/.test(uid)) throw new Error('Free Fire UID ঠিক নেই');
     const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
     if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি');
+    if (STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || !ARORA_MAP[pkg.name]) throw new Error('এই প্যাকেজ এখন Stock Out');
     const payWith = String(body.payWith || 'direct');
     let method = null, sender = null, trxId = null;
     if (payWith !== 'wallet') {
@@ -907,6 +1163,7 @@ async function handlePaymentApi(req, res, pathname) {
       l.orders.push(o);
       return { order: o, balance: balanceOf(l, user.sub), message: 'অর্ডার পেয়েছি। পেমেন্ট যাচাই করে ডেলিভারি দেওয়া হবে।' };
     });
+    if (out.order.status === 'approved') triggerDelivery(out.order.id);
     sendJson(res, 201, out); return true;
   }
   sendJson(res, 405, { error: 'Method not allowed' }); return true;
@@ -997,6 +1254,7 @@ async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
     l.balances[p.userSub] = Math.round((balanceOf(l, p.userSub) + p.amount) * 100) / 100;
     return { ok: true, status: 'approved', balance: balanceOf(l, p.userSub) };
   });
+  if (out && out.orderId) triggerDelivery(out.orderId);
   return out;
 }
 
@@ -1037,6 +1295,7 @@ async function handleRupantorApi(req, res, pathname, query) {
     if (!/^\d{5,15}$/.test(uid)) throw new Error('সঠিক প্লেয়ার আইডি দিন');
     const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
     if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি, আবার সিলেক্ট করুন');
+    if (STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || !ARORA_MAP[pkg.name]) throw new Error('এই প্যাকেজ এখন Stock Out');
     if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
     const made = await mutateLedger(function (l) {
       const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
@@ -1189,7 +1448,8 @@ function renderOrders(){
  el('ords').innerHTML=list.length?list.map(function(o){
   var acts='';
   if(o.status==='approved'){
-   acts='<div class="acts"><button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডায়মন্ড দিয়েছি — Complete</button>'+
+   acts='<div class="acts"><button class="ghost" onclick="deliver(\\''+esc(o.id)+'\\')">↻ অটো ডেলিভারি আবার চেষ্টা</button>'+
+        '<button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডায়মন্ড দিয়েছি — Complete</button>'+
         '<button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'refunded\\')">বাতিল / রিফান্ড</button></div>';
   } else if(o.status==='pending'){
    acts='<div class="meta" style="color:#b42318;font-weight:700">⚠ টাকা আসেনি — ডেলিভারি দেবেন না</div>'+
@@ -1199,7 +1459,9 @@ function renderOrders(){
   return '<div class="item"><div class="row"><div class="title">'+esc(o.packageLabel||o.packageName||'প্যাকেজ')+'</div>'+
    '<span class="badge b-'+esc(o.status)+'">'+esc(LABEL[o.status]||o.status)+'</span></div>'+
    '<div class="meta"><span class="uid">UID: '+esc(o.uid)+'</span><br>দাম: <b>'+esc(o.price)+'৳</b> · '+pay+
-   (o.trxId?'<br>TrxID: '+esc(o.trxId):'')+'<br>'+esc(o.email||'')+'<br>'+fmtTime(o.createdAt)+'</div>'+acts+'</div>';
+   (o.trxId?'<br>TrxID: '+esc(o.trxId):'')+
+   (o.deliveryStatus?'<br>ডেলিভারি: <b>'+esc(o.deliveryStatus)+'</b>'+(o.deliveryError?' — '+esc(o.deliveryError):''):'')+
+   '<br>'+esc(o.email||'')+'<br>'+fmtTime(o.createdAt)+'</div>'+acts+'</div>';
  }).join(''):'<div class="item empty">এই তালিকায় কোনো অর্ডার নেই</div>';
 }
 function renderPayments(){
@@ -1223,6 +1485,11 @@ function ostatus(id,st){
  if(!confirm(q))return;
  api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})})
  .then(function(){msg(st==='completed'?'অর্ডার Complete হয়েছে':'অর্ডার বাতিল/রিফান্ড হয়েছে');load()})
+ .catch(function(e){showErr('panelErr',e.message)});
+}
+function deliver(id){
+ api('/api/admin/orders/'+id+'/deliver',{method:'POST',body:'{}'})
+ .then(function(r){msg(r.order&&r.order.status==='completed'?'ডেলিভারি হয়ে গেছে':'চেষ্টা শেষ — অবস্থা দেখুন');load()})
  .catch(function(e){showErr('panelErr',e.message)});
 }
 function load(){
@@ -1514,7 +1781,7 @@ function handle(req, res) {
         const text=(msg.text||'').trim();
         const token=process.env.TELEGRAM_BOT_TOKEN;
         if(!chatId||!token) return;
-        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 79৳\n240💎 — 158৳\n610💎 — 400৳\n1240💎 — 800৳\n\nWeekly — 155৳\nMonthly — 770৳\nWeekly Lite — 40৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
+        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
         let reply=prices;
         if(text==='/start') reply='আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n'+prices;
         const payload=JSON.stringify({chat_id:chatId,text:reply,reply_markup:{inline_keyboard:[[{text:'🛒 ওয়েবসাইটে অর্ডার করুন',url:'https://zamidartopup.com'}],[{text:'📱 অ্যাপ ডাউনলোড',url:'https://zamidartopup.com/ZamidarTopUp.apk'}],[{text:'💬 সাপোর্ট',url:'https://t.me/aloktopup2'}]]}});
