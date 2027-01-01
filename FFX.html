@@ -189,22 +189,27 @@ header{position:sticky;top:0;z-index:40;background:#ffffff;border-bottom:1px sol
 .v-badge{width:18px;height:18px;display:inline-block;vertical-align:-3px;margin-left:4px;flex-shrink:0}
 
 /* recent orders */
-.recent{margin-top:34px;padding:18px 16px 8px;border-radius:24px;background:#fff;border:1px solid var(--bd);box-shadow:0 10px 28px -14px rgba(20,40,100,.25)}
-.recent-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--bd)}
-.recent-head .ric{width:46px;height:46px;border-radius:14px;background:linear-gradient(150deg,#dbeafe,#eff6ff);display:grid;place-items:center;font-size:22px;flex-shrink:0}
-.recent-head h2{font-size:19px;font-weight:800;letter-spacing:-.4px}
-.recent-live{display:flex;align-items:center;gap:6px;color:#067647;font-size:13px;font-weight:700}
-.recent-live i{width:9px;height:9px;border-radius:50%;background:#12b76a;animation:rpulse 1.6s infinite}
-@keyframes rpulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.45)}70%{box-shadow:0 0 0 8px rgba(18,183,106,0)}100%{box-shadow:0 0 0 0 rgba(18,183,106,0)}}
-.recent-refresh{margin-left:auto;width:40px;height:40px;border-radius:50%;border:1px solid var(--bd);background:#fff;font-size:18px;color:#2563eb;cursor:pointer;flex-shrink:0}
-.recent-refresh:active{transform:scale(.94)}
-.ro-row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--bd)}
+.recent{position:relative;margin-top:34px;padding:22px 18px 10px;border-radius:28px;background:linear-gradient(165deg,#fff1f5 0%,#fff7fa 38%,#ffffff 72%);border:1px solid #ffd6e3;box-shadow:0 18px 38px -18px rgba(225,29,116,.35),0 4px 14px -6px rgba(20,40,100,.12);overflow:hidden}
+.recent:before{content:"";position:absolute;top:-70px;right:-50px;width:190px;height:190px;border-radius:50%;background:radial-gradient(circle,rgba(255,182,213,.55),rgba(255,182,213,0) 70%);pointer-events:none}
+.recent-head{position:relative;display:flex;align-items:center;gap:14px;padding-bottom:14px;border-bottom:1px solid #ffe1ec}
+.recent-head:after{content:"";position:absolute;left:2px;bottom:-1px;width:64px;height:4px;border-radius:99px;background:linear-gradient(90deg,#f43f6e,#fb7185)}
+.recent-head .ric{width:58px;height:58px;border-radius:18px;background:linear-gradient(150deg,#ffe4ee,#fff0f5);border:1px solid #ffd0e0;display:grid;place-items:center;flex-shrink:0;box-shadow:inset 0 1px 0 #fff,0 8px 16px -10px rgba(225,29,116,.55)}
+.recent-head .ric svg{width:30px;height:30px;stroke:#e11d5e;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.recent-head h2{font-size:23px;font-weight:900;letter-spacing:-.5px;color:#141b34;line-height:1.15}
+.recent-live{display:flex;align-items:center;gap:7px;margin-top:3px;color:#079455;font-size:14px;font-weight:800}
+.recent-live i{width:10px;height:10px;border-radius:50%;background:#12b76a;animation:rpulse 1.6s infinite;flex-shrink:0}
+.recent-live svg{width:44px;height:16px;stroke:#12b76a;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes rpulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.45)}70%{box-shadow:0 0 0 9px rgba(18,183,106,0)}100%{box-shadow:0 0 0 0 rgba(18,183,106,0)}}
+.recent-refresh{margin-left:auto;width:44px;height:44px;border-radius:50%;border:1px solid #ffd0e0;background:#fff;font-size:19px;color:#e11d5e;cursor:pointer;flex-shrink:0;box-shadow:0 6px 14px -8px rgba(225,29,116,.6);transition:.2s}
+.recent-refresh:active{transform:scale(.92) rotate(40deg)}
+.ro-row{position:relative;display:flex;align-items:center;gap:13px;padding:13px 2px;border-bottom:1px solid #f6e7ee}
 .ro-row:last-child{border-bottom:0}
-.ro-av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:17px;flex-shrink:0}
+.ro-av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:18px;flex-shrink:0;border:2.5px solid #fff;box-shadow:0 6px 14px -6px rgba(20,40,100,.45)}
 .ro-main{min-width:0;flex:1}
-.ro-main b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ro-main span{display:block;color:var(--mu);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ro-done{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:99px;background:#dcfae6;color:#067647;font-size:13px;font-weight:700;flex-shrink:0}
+.ro-main b{display:block;font-size:15.5px;font-weight:800;color:#1c2440;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro-main span{display:block;margin-top:1px;color:#7a8199;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro-done{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:99px;background:linear-gradient(150deg,#e7fbef,#d3f8e2);border:1px solid #abefc6;color:#067647;font-size:13px;font-weight:800;flex-shrink:0}
+.ro-done:before{content:"✓";display:grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#12b76a;color:#fff;font-size:11px;font-weight:900}
 
 /* download */
 .dl{margin-top:36px;padding:26px 18px;text-align:center;border-radius:26px;background:linear-gradient(160deg,#e8f0ff,#fff);border:1px solid var(--bd)}
@@ -1033,8 +1038,8 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 
   <section class="recent" id="recentOrders" hidden>
     <div class="recent-head">
-      <span class="ric">🛍️</span>
-      <div><h2>Recent Orders</h2><span class="recent-live"><i></i>Live</span></div>
+      <span class="ric"><svg viewBox="0 0 24 24"><path d="M5 8h14l-1.2 11a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8L5 8Z"/><path d="M8.5 10.5V6.8a3.5 3.5 0 0 1 7 0v3.7"/><path d="m9.3 15.2 2 2 3.6-3.9"/></svg></span>
+      <div><h2>Recent Orders</h2><span class="recent-live"><i></i>Live<svg viewBox="0 0 44 16"><path d="M1 8h9l3-6 4 12 3.5-8 1.8 2H43"/></svg></span></div>
       <button class="recent-refresh" id="recentRefresh" type="button" aria-label="Refresh">↻</button>
     </div>
     <div id="recentList"></div>
@@ -3552,7 +3557,7 @@ setInterval(fetchFreshAccountConfig, 15000);
         var initial=esc(name.charAt(0).toUpperCase()||'C');
         return '<div class="ro-row"><span class="ro-av" style="background:'+colors[i%colors.length]+'">'+initial+'</span>'
           +'<div class="ro-main"><b>'+esc(name)+'</b><span>'+esc(o.package)+' - ৳'+esc(o.price)+'</span></div>'
-          +'<span class="ro-done">✓ Done</span></div>';
+          +'<span class="ro-done">Done</span></div>';
       }).join('');
       box.hidden=false;
     }).catch(function(){});
