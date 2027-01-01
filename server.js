@@ -1002,52 +1002,199 @@ setInterval(function () {
 // down the customer can still order, they just get no name preview.
 const UID_CHECK_API_URL = (process.env.UID_CHECK_API_URL ||
   'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid=').trim();
-const UID_CHECK_TIMEOUT_MS = Math.max(1000,
-  Math.min(60000, Number(process.env.UID_CHECK_TIMEOUT_MS) || 30000));
+// Fallback detail source (no key) and name-only source. The main API is
+// on a free Render dyno: cold start can take over 30s, which is why the
+// bot used to fail twice in a row. Its own docs recommend a 70s timeout
+// and a /health wake-up call, so we do both, in parallel with fallbacks.
+const UID_PROFILE_API_URL = (process.env.UID_PROFILE_API_URL ||
+  'https://freefireinfo-zy9l.onrender.com/api/v1/player-profile?server=BD&uid=').trim();
+const UID_NICKNAME_API_URL = (process.env.UID_NICKNAME_API_URL ||
+  'http://trueid.jestore.web.id:1000/api/ff/nickname/').trim();
+const UID_CHECK_TIMEOUT_MS = Math.max(5000,
+  Math.min(90000, Number(process.env.UID_CHECK_TIMEOUT_MS) || 70000));
 function tgCleanUidValue(v) {
-  if (v === null || v === undefined || Array.isArray(v)) return '';
+  if (v === null || v === undefined) return '';
+  if (Array.isArray(v)) v = v.join(', ');
   const s = String(v).trim();
-  return (s === '' || s === 'None' || s === 'null' || s === 'Unknown') ? '' : s;
+  return (s === '' || s === 'None' || s === 'null' || s === 'Unknown' || s === '[]') ? '' : s;
 }
-function tgPickPlayerName(d) {
-  if (!d || typeof d !== 'object') return '';
-  const raw = d.name || (d.player && d.player.name) || (d.raw && d.raw.name) ||
-    (d.data && d.data.name) || '';
-  return tgCleanUidValue(raw).slice(0, 80);
+function uidField(fields, label, value, max) {
+  const v = tgCleanUidValue(value).slice(0, max || 120);
+  if (v) fields.push([label, v]);
 }
-// Returns { status: 'ok', name, level, region } | { status: 'notfound' }
-// | { status: 'error' }. Never throws.
-async function tgCheckUid(uid) {
+function uidDate(v) {
+  const s = tgCleanUidValue(v);
+  if (!s) return '';
+  if (/^\d{10}$/.test(s)) {
+    const d = new Date(Number(s) * 1000);
+    if (!isNaN(d)) return d.toISOString().slice(0, 10);
+  }
+  return s.slice(0, 30);
+}
+function uidResult(name, fields, raw, source) {
+  name = tgCleanUidValue(name).slice(0, 80);
+  if (!name) return { status: 'notfound', source: source };
+  const get = function (label) {
+    const hit = fields.filter(function (f) { return f[0] === label; })[0];
+    return hit ? hit[1] : '';
+  };
+  return { status: 'ok', name: name, level: get('লেভেল'), region: get('রিজিয়ন'),
+           fields: fields, raw: raw || null, source: source, score: fields.length };
+}
+function normalizeDevYasin(d) {
+  if (!d || typeof d !== 'object') return { status: 'error', source: 'details' };
+  const p = d.player || {};
+  const f = function (k) { return d[k] !== undefined && d[k] !== null ? d[k] : p[k]; };
+  const gu = d.guild || p.guild || {}, br = d.battle_royale || p.battle_royale || {},
+        cs = d.clash_squad || p.clash_squad || {};
+  const fields = [];
+  uidField(fields, 'লেভেল', f('level'));
+  uidField(fields, 'রিজিয়ন', f('region_name') || f('region'));
+  uidField(fields, 'লাইক', f('likes'));
+  uidField(fields, 'EXP', f('exp'));
+  uidField(fields, 'প্রাইম লেভেল', f('prime_level'));
+  uidField(fields, 'ক্রেডিট স্কোর', f('credit_score'));
+  uidField(fields, 'অনার স্কোর', f('honor_score'));
+  uidField(fields, 'BR র‍্যাঙ্ক', [br.tier, br.points ? br.points + ' পয়েন্ট' : ''].filter(Boolean).join(' — '));
+  uidField(fields, 'BR সর্বোচ্চ র‍্যাঙ্ক', br.max_rank);
+  uidField(fields, 'CS র‍্যাঙ্ক', [cs.tier, cs.points ? cs.points + ' পয়েন্ট' : ''].filter(Boolean).join(' — '));
+  uidField(fields, 'CS সর্বোচ্চ র‍্যাঙ্ক', cs.max_rank);
+  uidField(fields, 'গিল্ড', gu.name);
+  uidField(fields, 'গিল্ড লেভেল', gu.level);
+  uidField(fields, 'গিল্ড মেম্বার', gu.member_count ? gu.member_count + (gu.capacity ? ' / ' + gu.capacity : '') : '');
+  uidField(fields, 'গিল্ড লিডার', gu.leader_name);
+  uidField(fields, 'অ্যাকাউন্ট খোলা', uidDate(f('created_at')));
+  uidField(fields, 'শেষ লগইন', uidDate(f('last_login')));
+  uidField(fields, 'সিজন', f('season_id'));
+  uidField(fields, 'পছন্দের মোড', f('mode_prefer'));
+  uidField(fields, 'ভাষা', f('language'));
+  uidField(fields, 'পেট', f('pet_name'));
+  uidField(fields, 'পেট লেভেল', f('pet_level'));
+  uidField(fields, 'বায়ো', String(f('signature') || f('bio') || '').replace(/\[[0-9A-Fa-f]{6,8}\]/g, ''), 200);
+  return uidResult(f('name') || f('nickname') || (d.raw && d.raw.name), fields, d, 'details');
+}
+function normalizePrince(d) {
+  if (!d || typeof d !== 'object') return { status: 'error', source: 'profile' };
+  const b = d.basicinfo || d.basicInfo || {}, gu = d.clanbasicinfo || d.clanBasicInfo || {},
+        cap = d.captainbasicinfo || d.captainBasicInfo || {}, so = d.socialinfo || d.socialInfo || {},
+        cr = d.creditscoreinfo || d.creditScoreInfo || {}, pet = d.petinfo || d.petInfo || {};
+  const fields = [];
+  uidField(fields, 'লেভেল', b.level);
+  uidField(fields, 'রিজিয়ন', b.region);
+  uidField(fields, 'লাইক', b.liked);
+  uidField(fields, 'EXP', b.exp);
+  uidField(fields, 'BR পয়েন্ট', b.rankingpoints);
+  uidField(fields, 'CS পয়েন্ট', b.csrankingpoints);
+  uidField(fields, 'ব্যাজ', b.badgecnt);
+  uidField(fields, 'গিল্ড', gu.clanname);
+  uidField(fields, 'গিল্ড লেভেল', gu.clanlevel);
+  uidField(fields, 'গিল্ড মেম্বার', gu.membernum ? gu.membernum + (gu.capacity ? ' / ' + gu.capacity : '') : '');
+  uidField(fields, 'গিল্ড লিডার', cap.nickname);
+  uidField(fields, 'অ্যাকাউন্ট খোলা', uidDate(b.createat));
+  uidField(fields, 'শেষ লগইন', uidDate(b.lastloginat));
+  uidField(fields, 'সিজন', b.seasonid);
+  uidField(fields, 'ভার্সন', b.releaseversion);
+  uidField(fields, 'ক্রেডিট স্কোর', cr.creditscore);
+  uidField(fields, 'পেট লেভেল', pet.level);
+  uidField(fields, 'ভাষা', String(so.language || '').replace(/^LANGUAGE/, ''));
+  uidField(fields, 'বায়ো', so.signature, 200);
+  return uidResult(b.nickname, fields, null, 'profile');
+}
+function normalizeTrueId(d) {
+  if (!d || typeof d !== 'object') return { status: 'error', source: 'nickname' };
+  const fields = [];
+  uidField(fields, 'রিজিয়ন', d.country || d.region);
+  uidField(fields, 'লেভেল', d.level);
+  return uidResult(d.nickname || (d.data && d.data.nickname), fields, null, 'nickname');
+}
+async function uidFetchJson(url, timeoutMs) {
+  const started = Date.now();
   try {
-    const r = await fetch(UID_CHECK_API_URL + encodeURIComponent(uid), {
+    const r = await fetch(url, {
       headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(UID_CHECK_TIMEOUT_MS)
+      signal: AbortSignal.timeout(timeoutMs)
     });
-    if (r.status === 404) return { status: 'notfound' };
-    if (!r.ok) return { status: 'error' };
     let d = null;
-    try { d = await r.json(); } catch (e) { return { status: 'error' }; }
-    const name = tgPickPlayerName(d);
-    if (!name) return { status: 'notfound' };
-    const p = (d && d.player) || {};
-    return {
-      status: 'ok',
-      name: name,
-      level: tgCleanUidValue(d.level !== undefined ? d.level : p.level).slice(0, 20),
-      region: tgCleanUidValue(d.region !== undefined ? d.region : p.region).slice(0, 30)
-    };
+    try { d = await r.json(); } catch (e) {}
+    return { http: r.status, ok: r.ok, data: d, ms: Date.now() - started };
   } catch (e) {
-    return { status: 'error' }; // timeout / network: bot stays responsive
+    return { http: 0, ok: false, data: null, ms: Date.now() - started };
   }
 }
+async function uidSource(url, timeoutMs, normalize, source) {
+  if (!url) return { status: 'error', source: source };
+  let r = await uidFetchJson(url, timeoutMs);
+  // Fast failure usually means the free server is still waking: wait, retry once.
+  if (!r.ok && r.http !== 404 && r.ms < 10000) {
+    await new Promise(function (res) { setTimeout(res, 3000); });
+    r = await uidFetchJson(url, timeoutMs);
+  }
+  if (r.http === 404) return { status: 'notfound', source: source };
+  if (!r.ok || !r.data) return { status: 'error', source: source };
+  return normalize(r.data);
+}
+// Wake the free details server while the customer is still typing.
+function tgWakeUidApi() {
+  try {
+    const origin = new URL(UID_CHECK_API_URL).origin;
+    fetch(origin + '/health', { signal: AbortSignal.timeout(65000) }).catch(function () {});
+  } catch (e) {}
+}
+const uidCheckRate = new Map();
+const uidCheckCache = new Map();   // uid -> {at, result} (success only)
+const uidCheckInflight = new Map();
+// Returns { status:'ok', name, level, region, fields, raw } |
+// { status:'notfound' } | { status:'error' }. Never throws, never orders.
+async function tgCheckUid(uid) {
+  const hit = uidCheckCache.get(uid);
+  if (hit && Date.now() - hit.at < 10 * 60 * 1000) return hit.result;
+  if (uidCheckInflight.has(uid)) return uidCheckInflight.get(uid);
+  const job = (async function () {
+    const jobs = [
+      uidSource(UID_CHECK_API_URL + encodeURIComponent(uid), UID_CHECK_TIMEOUT_MS, normalizeDevYasin, 'details'),
+      uidSource(UID_PROFILE_API_URL + encodeURIComponent(uid), 45000, normalizePrince, 'profile'),
+      uidSource(UID_NICKNAME_API_URL + encodeURIComponent(uid), 20000, normalizeTrueId, 'nickname')
+    ];
+    const pending = new Map(jobs.map(function (j, i) { return [i, j.then(function (r) { return { i: i, r: r }; })]; }));
+    const results = [];
+    let best = null, firstOkAt = 0;
+    while (pending.size) {
+      let waitMs = null;
+      if (best) waitMs = Math.max(0, 8000 - (Date.now() - firstOkAt));
+      const racers = Array.from(pending.values());
+      if (waitMs !== null) racers.push(new Promise(function (res) { setTimeout(function () { res(null); }, waitMs); }));
+      const got = await Promise.race(racers);
+      if (!got) break; // grace over: answer with the best we have
+      pending.delete(got.i);
+      results.push(got.r);
+      if (got.r.status === 'ok') {
+        if (!best) firstOkAt = Date.now();
+        if (!best || got.r.score > best.score) best = got.r;
+        if (best.score >= 8) break;
+      }
+    }
+    if (best) {
+      uidCheckCache.set(uid, { at: Date.now(), result: best });
+      return best;
+    }
+    // Only call it "not found" when every source that answered said so
+    // and none merely failed — a sleeping server must not look like a
+    // wrong UID.
+    const allNotFound = results.length === jobs.length &&
+      results.every(function (r) { return r.status === 'notfound'; });
+    return { status: allNotFound ? 'notfound' : 'error' };
+  })();
+  uidCheckInflight.set(uid, job);
+  try { return await job; } finally { uidCheckInflight.delete(uid); }
+}
 function tgUidResultText(uid, res) {
-  let text = '✅ UID পাওয়া গেছে\n\nPlayer ID: ' + uid + '\nনাম: ' + res.name;
-  if (res.level) text += '\nলেভেল: ' + res.level;
-  if (res.region) text += '\nরিজিয়ন: ' + res.region;
-  return text;
+  let text = '✅ আইডির ডিটেইলস\n\nPlayer ID: ' + uid + '\nনাম: ' + res.name;
+  (res.fields || []).forEach(function (f) { text += '\n' + f[0] + ': ' + f[1]; });
+  return text.slice(0, 3500);
 }
 // Standalone check (from /start): typing another UID checks again.
 async function tgAskUidCheck(chatId) {
+  tgWakeUidApi();
   tgSessions.set(String(chatId), { step: 'uidcheck', at: Date.now() });
   await tgSend(chatId,
     '🔍 UID চেক করুন\n\nআপনার Free Fire Player ID (UID) লিখে পাঠান, নাম দেখিয়ে দেবো।',
@@ -1057,6 +1204,7 @@ async function tgAskUidCheck(chatId) {
 // Check inside an order, before the UID is used for it. The chosen
 // package stays in the session; nothing is ordered by checking.
 async function tgAskOrderUidCheck(chatId, s) {
+  tgWakeUidApi();
   s.step = 'uidcheck_order'; s.at = Date.now();
   await tgSend(chatId,
     '🔍 আগে UID চেক করুন\n\nপ্যাকেজ: ' + s.pkg.name + ' — ' + s.pkg.price + '৳' +
@@ -1072,7 +1220,7 @@ async function tgRunUidCheck(chatId, s, uid, mode) {
     return tgSend(chatId, '⏳ আগের UID-টা চেক করা হচ্ছে, একটু অপেক্ষা করুন।');
   }
   s.checking = true; s.at = Date.now();
-  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন...');
+  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন। প্রথমবার একটু বেশি সময় লাগতে পারে...');
   const res = await tgCheckUid(uid);
   s.checking = false;
   if (tgSessions.get(String(chatId)) !== s) return; // cancelled / replaced
@@ -1111,7 +1259,7 @@ async function tgRunUidCheck(chatId, s, uid, mode) {
 async function tgCheckConfirmUid(chatId, s) {
   if (s.checking) return tgSend(chatId, '⏳ UID চেক করা হচ্ছে, একটু অপেক্ষা করুন।');
   s.checking = true; s.at = Date.now();
-  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন...');
+  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন। প্রথমবার একটু বেশি সময় লাগতে পারে...');
   const uid = s.uid;
   const res = await tgCheckUid(uid);
   s.checking = false;
@@ -1407,7 +1555,7 @@ async function aroraFetch(method, pathname, body) {
   try {
     r = await fetch(ARORA_API_BASE + pathname, {
       method: method,
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ARORA_API_KEY },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + ARORA_API_KEY, 'X-API-Key': ARORA_API_KEY },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(30000)
     });
@@ -2222,6 +2370,21 @@ async function handleApi(req, res, pathname, query) {
 
     if (req.method === 'GET' && pathname === '/api/me') {
       return sendJson(res, 200, { user: currentUser(req) });
+    }
+    if (req.method === 'GET' && pathname === '/api/uid-check') {
+      const uid = String(query.get('uid') || '').trim();
+      if (!/^\d{5,15}$/.test(uid)) return sendJson(res, 400, { ok: false, error: 'সঠিক প্লেয়ার আইডি দিন' });
+      const ip = clientIp(req), now = Date.now();
+      const bucket = (uidCheckRate.get(ip) || []).filter(function (t) { return now - t < 60000; });
+      if (bucket.length >= 20) return sendJson(res, 429, { ok: false, error: 'একটু পরে আবার চেষ্টা করুন' });
+      bucket.push(now); uidCheckRate.set(ip, bucket);
+      const r = await tgCheckUid(uid);
+      if (r.status === 'ok') {
+        return sendJson(res, 200, { ok: true, name: r.name, nickname: r.name,
+          level: r.level, region: r.region, fields: r.fields, raw: r.raw });
+      }
+      if (r.status === 'notfound') return sendJson(res, 404, { ok: false, error: 'এই আইডির কোনো প্লেয়ার পাওয়া যায়নি' });
+      return sendJson(res, 502, { ok: false, error: 'নাম চেক করা যায়নি, আবার চেষ্টা করুন' });
     }
     if (await handleRupantorApi(req, res, pathname, query)) return;
     if (await handlePaymentApi(req, res, pathname)) return;
