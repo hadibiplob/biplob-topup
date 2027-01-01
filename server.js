@@ -971,13 +971,14 @@ function tgSend(chatId, text, keyboard) {
 function tgHomeKeyboard() {
   return [
     [{ text: '🛒 অর্ডার করুন', callback_data: 'order:start' }],
+    [{ text: '🔍 UID চেক করুন', callback_data: 'uidcheck:start' }],
     [{ text: '💰 আমার ব্যালেন্স', callback_data: 'order:balance' }],
     [{ text: '🌐 ওয়েবসাইটে অর্ডার করুন', url: 'https://zamidartopup.com' }],
     [{ text: '📱 অ্যাপ ডাউনলোড', url: 'https://zamidartopup.com/ZamidarTopUp.apk' }],
     [{ text: '💬 সাপোর্ট', url: 'https://t.me/aloktopup2' }]
   ];
 }
-const TG_PRICES = '💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nবটেই অর্ডার করতে নিচের বাটনে চাপ দিন 👇';
+const TG_PRICES = '💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nবটেই অর্ডার করতে নিচের বাটনে চাপ দিন 👇\nFree Fire UID-র নাম চেক করতেও নিচে বাটন আছে 🔍';
 
 // One in-progress bot order per chat. Memory only: a server restart just
 // means the customer taps "অর্ডার করুন" again; placed orders are in the
@@ -994,6 +995,142 @@ setInterval(function () {
   const now = Date.now();
   tgSessions.forEach(function (s, k) { if (now - s.at > TG_SESSION_MS) tgSessions.delete(k); });
 }, 10 * 60 * 1000).unref();
+
+// ===== Telegram bot UID checker =====
+// Same player-name API the website uses (FFX.html). Read-only: checking
+// never creates an order and never blocks one — if the API is slow or
+// down the customer can still order, they just get no name preview.
+const UID_CHECK_API_URL = (process.env.UID_CHECK_API_URL ||
+  'https://auraffxserverinfocheckerapi.onrender.com/api/player?uid=').trim();
+const UID_CHECK_TIMEOUT_MS = Math.max(1000,
+  Math.min(60000, Number(process.env.UID_CHECK_TIMEOUT_MS) || 30000));
+function tgCleanUidValue(v) {
+  if (v === null || v === undefined || Array.isArray(v)) return '';
+  const s = String(v).trim();
+  return (s === '' || s === 'None' || s === 'null' || s === 'Unknown') ? '' : s;
+}
+function tgPickPlayerName(d) {
+  if (!d || typeof d !== 'object') return '';
+  const raw = d.name || (d.player && d.player.name) || (d.raw && d.raw.name) ||
+    (d.data && d.data.name) || '';
+  return tgCleanUidValue(raw).slice(0, 80);
+}
+// Returns { status: 'ok', name, level, region } | { status: 'notfound' }
+// | { status: 'error' }. Never throws.
+async function tgCheckUid(uid) {
+  try {
+    const r = await fetch(UID_CHECK_API_URL + encodeURIComponent(uid), {
+      headers: { 'Accept': 'application/json' },
+      signal: AbortSignal.timeout(UID_CHECK_TIMEOUT_MS)
+    });
+    if (r.status === 404) return { status: 'notfound' };
+    if (!r.ok) return { status: 'error' };
+    let d = null;
+    try { d = await r.json(); } catch (e) { return { status: 'error' }; }
+    const name = tgPickPlayerName(d);
+    if (!name) return { status: 'notfound' };
+    const p = (d && d.player) || {};
+    return {
+      status: 'ok',
+      name: name,
+      level: tgCleanUidValue(d.level !== undefined ? d.level : p.level).slice(0, 20),
+      region: tgCleanUidValue(d.region !== undefined ? d.region : p.region).slice(0, 30)
+    };
+  } catch (e) {
+    return { status: 'error' }; // timeout / network: bot stays responsive
+  }
+}
+function tgUidResultText(uid, res) {
+  let text = '✅ UID পাওয়া গেছে\n\nPlayer ID: ' + uid + '\nনাম: ' + res.name;
+  if (res.level) text += '\nলেভেল: ' + res.level;
+  if (res.region) text += '\nরিজিয়ন: ' + res.region;
+  return text;
+}
+// Standalone check (from /start): typing another UID checks again.
+async function tgAskUidCheck(chatId) {
+  tgSessions.set(String(chatId), { step: 'uidcheck', at: Date.now() });
+  await tgSend(chatId,
+    '🔍 UID চেক করুন\n\nআপনার Free Fire Player ID (UID) লিখে পাঠান, নাম দেখিয়ে দেবো।',
+    [[{ text: '🛒 অর্ডার করুন', callback_data: 'order:start' }],
+     [{ text: '❌ বাতিল', callback_data: 'uidcheck:cancel' }]]);
+}
+// Check inside an order, before the UID is used for it. The chosen
+// package stays in the session; nothing is ordered by checking.
+async function tgAskOrderUidCheck(chatId, s) {
+  s.step = 'uidcheck_order'; s.at = Date.now();
+  await tgSend(chatId,
+    '🔍 আগে UID চেক করুন\n\nপ্যাকেজ: ' + s.pkg.name + ' — ' + s.pkg.price + '৳' +
+    '\n\nযে Player ID-তে ডেলিভারি নেবেন সেটা লিখে পাঠান, নাম মিলিয়ে দেখুন। নাম ঠিক থাকলে ওই UID দিয়েই অর্ডার করতে পারবেন।',
+    [[{ text: '⬅️ UID লেখার ধাপে ফিরি', callback_data: 'order:changeuid' }],
+     [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+}
+// Run one check for a typed UID. mode: 'standalone' | 'order'.
+// A second UID typed while a check is running is not queued, and a
+// result is dropped if the customer cancelled / moved on meanwhile.
+async function tgRunUidCheck(chatId, s, uid, mode) {
+  if (s.checking) {
+    return tgSend(chatId, '⏳ আগের UID-টা চেক করা হচ্ছে, একটু অপেক্ষা করুন।');
+  }
+  s.checking = true; s.at = Date.now();
+  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন...');
+  const res = await tgCheckUid(uid);
+  s.checking = false;
+  if (tgSessions.get(String(chatId)) !== s) return; // cancelled / replaced
+  s.at = Date.now();
+  if (mode === 'order') {
+    if (res.status === 'ok') {
+      s.checkedUid = uid; s.checkedName = res.name;
+      return tgSend(chatId,
+        tgUidResultText(uid, res) + '\n\nনাম ঠিক থাকলে এই UID দিয়েই অর্ডার করুন। অন্য UID দেখতে চাইলে সেটা লিখে পাঠান।',
+        [[{ text: '✅ এই UID দিয়ে অর্ডার করুন', callback_data: 'order:usecheckeduid' }],
+         [{ text: '⬅️ UID লেখার ধাপে ফিরি', callback_data: 'order:changeuid' }],
+         [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+    }
+    const why = res.status === 'notfound'
+      ? '❌ এই UID-তে কোনো প্লেয়ার পাওয়া যায়নি। UID-টা ভুল হতে পারে, মিলিয়ে আবার লিখুন।'
+      : '⚠️ এখন নাম চেক করা যাচ্ছে না। একটু পরে আবার UID-টা লিখে চেষ্টা করুন, অথবা চেক ছাড়াই অর্ডার চালিয়ে যান।';
+    return tgSend(chatId, why + '\n\nকোনো অর্ডার তৈরি হয়নি।',
+      [[{ text: '⬅️ UID লেখার ধাপে ফিরি', callback_data: 'order:changeuid' }],
+       [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+  }
+  if (res.status === 'ok') {
+    return tgSend(chatId,
+      tgUidResultText(uid, res) + '\n\nআরেকটা UID চেক করতে সেটা লিখে পাঠান।',
+      [[{ text: '🛒 অর্ডার করুন', callback_data: 'order:start' }],
+       [{ text: '🔍 আরেকটা UID চেক করুন', callback_data: 'uidcheck:start' }]]);
+  }
+  const why = res.status === 'notfound'
+    ? '❌ এই UID-তে কোনো প্লেয়ার পাওয়া যায়নি। UID-টা ভুল হতে পারে, মিলিয়ে আবার লিখুন।'
+    : '⚠️ এখন নাম চেক করা যাচ্ছে না। একটু পরে আবার UID-টা লিখে চেষ্টা করুন।';
+  return tgSend(chatId, why,
+    [[{ text: '🛒 অর্ডার করুন', callback_data: 'order:start' }],
+     [{ text: '❌ বাতিল', callback_data: 'uidcheck:cancel' }]]);
+}
+// Check the UID already typed on the confirm step. Failure never
+// blocks the order; the customer goes back to the same confirm page.
+async function tgCheckConfirmUid(chatId, s) {
+  if (s.checking) return tgSend(chatId, '⏳ UID চেক করা হচ্ছে, একটু অপেক্ষা করুন।');
+  s.checking = true; s.at = Date.now();
+  await tgSend(chatId, '🔍 UID চেক করা হচ্ছে, একটু অপেক্ষা করুন...');
+  const uid = s.uid;
+  const res = await tgCheckUid(uid);
+  s.checking = false;
+  if (tgSessions.get(String(chatId)) !== s || s.step !== 'confirm' || s.uid !== uid) return;
+  s.at = Date.now();
+  const rows = [[{ text: '⬅️ অর্ডারে ফিরি', callback_data: 'order:backconfirm' }],
+                [{ text: '✏️ Player ID বদলাই', callback_data: 'order:changeuid' }],
+                [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]];
+  if (res.status === 'ok') {
+    s.playerName = res.name;
+    return tgSend(chatId,
+      tgUidResultText(uid, res) + '\n\nনাম ঠিক থাকলে অর্ডারে ফিরে নিশ্চিত করুন।', rows);
+  }
+  if (res.status === 'notfound') s.playerName = '';
+  const why = res.status === 'notfound'
+    ? '❌ এই UID-তে কোনো প্লেয়ার পাওয়া যায়নি। UID-টা ভুল হতে পারে — অর্ডারের আগে মিলিয়ে নিন।'
+    : '⚠️ এখন নাম চেক করা যাচ্ছে না। চেক ছাড়াই অর্ডার চালিয়ে যেতে পারবেন, তবে UID-টা নিজে মিলিয়ে নিন।';
+  return tgSend(chatId, why, rows);
+}
 
 // Tell the bot customer about their order exactly once per stage
 // (approved / completed / refunded). The flag is claimed in the ledger
@@ -1059,9 +1196,16 @@ async function tgShowPackages(chatId, catKey) {
 }
 async function tgAskUid(chatId, s) {
   s.step = 'uid'; s.at = Date.now();
+  // The name checker is Free Fire only; PUBG Player IDs are not checked.
+  const isFf = s.cat !== 'pubg';
+  const rows = [];
+  if (isFf) rows.push([{ text: '🔍 আগে UID চেক করুন', callback_data: 'order:uidcheck' }]);
+  rows.push([{ text: '⬅️ প্যাকেজ বদলাই', callback_data: 'order:cat:' + s.cat }], [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]);
   await tgSend(chatId,
-    'আপনি বেছেছেন: ' + s.pkg.name + ' — ' + s.pkg.price + '৳\n\nএবার আপনার Player ID (UID) লিখে পাঠান।\n⚠️ আইডি ভুল হলে ডেলিভারি হবে না, তাই ভালো করে মিলিয়ে লিখুন।',
-    [[{ text: '⬅️ প্যাকেজ বদলাই', callback_data: 'order:cat:' + s.cat }], [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+    'আপনি বেছেছেন: ' + s.pkg.name + ' — ' + s.pkg.price + '৳\n\nএবার আপনার Player ID (UID) লিখে পাঠান।' +
+    (isFf ? '\nনাম মিলিয়ে নিতে চাইলে আগে নিচের বাটনে UID চেক করুন।' : '') +
+    '\n⚠️ আইডি ভুল হলে ডেলিভারি হবে না, তাই ভালো করে মিলিয়ে লিখুন।',
+    rows);
 }
 async function tgShowConfirm(chatId, s) {
   s.step = 'confirm'; s.at = Date.now();
@@ -1071,9 +1215,13 @@ async function tgShowConfirm(chatId, s) {
   if (bal >= s.pkg.price) {
     rows.push([{ text: '👛 ওয়ালেট ব্যালেন্স (' + bal + '৳) দিয়ে অর্ডার করুন', callback_data: 'order:paywallet' }]);
   }
+  if (s.cat !== 'pubg') {
+    rows.push([{ text: '🔍 UID-র নাম চেক করুন', callback_data: 'order:checkuid' }]);
+  }
   rows.push([{ text: '✏️ Player ID বদলাই', callback_data: 'order:changeuid' }, { text: '❌ বাতিল', callback_data: 'order:cancel' }]);
   await tgSend(chatId,
     'অর্ডার ঠিক আছে কিনা দেখে নিন:\n\nপ্যাকেজ: ' + s.pkg.name + '\nদাম: ' + s.pkg.price + '৳\nPlayer ID: ' + s.uid +
+    (s.playerName ? '\nনাম: ' + s.playerName : '') +
     '\n\nঠিক থাকলে নিশ্চিত করুন। পেমেন্ট লিংকে টাকা পাঠালেই অর্ডার সাইটে জমা হবে আর ডেলিভারি শুরু হবে।',
     rows);
 }
@@ -1159,6 +1307,32 @@ async function handleTelegramUpdate(up) {
     tgApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(function () {});
     const data = String(cb.data || '');
     const from = cb.from || {};
+    if (data === 'uidcheck:start') return tgAskUidCheck(chatId);
+    if (data === 'uidcheck:cancel') {
+      tgSessions.delete(String(chatId));
+      return tgSend(chatId, 'UID চেক বাতিল করা হয়েছে।', tgHomeKeyboard());
+    }
+    if (data === 'order:uidcheck') {
+      const s = tgSession(chatId);
+      if (!s || !s.pkg || s.cat === 'pubg') return tgShowCategories(chatId);
+      return tgAskOrderUidCheck(chatId, s);
+    }
+    if (data === 'order:usecheckeduid') {
+      const s = tgSession(chatId);
+      if (!s || !s.pkg || !s.checkedUid) return tgShowCategories(chatId);
+      s.uid = s.checkedUid; s.playerName = s.checkedName || '';
+      return tgShowConfirm(chatId, s);
+    }
+    if (data === 'order:checkuid') {
+      const s = tgSession(chatId);
+      if (!s || !s.pkg || !s.uid || s.step !== 'confirm') return tgShowCategories(chatId);
+      return tgCheckConfirmUid(chatId, s);
+    }
+    if (data === 'order:backconfirm') {
+      const s = tgSession(chatId);
+      if (!s || !s.pkg || !s.uid) return tgShowCategories(chatId);
+      return tgShowConfirm(chatId, s);
+    }
     if (data === 'order:start') return tgShowCategories(chatId);
     if (data === 'order:cancel') {
       tgSessions.delete(String(chatId));
@@ -1182,6 +1356,7 @@ async function handleTelegramUpdate(up) {
     if (data === 'order:changeuid') {
       const s = tgSession(chatId);
       if (!s || !s.pkg) return tgShowCategories(chatId);
+      s.playerName = '';
       return tgAskUid(chatId, s);
     }
     if (data === 'order:paylink') return tgPayLink(chatId, from);
@@ -1196,14 +1371,26 @@ async function handleTelegramUpdate(up) {
   }
   const text = String(msg.text || '').trim();
   const s = tgSession(chatId);
+  if (s && (s.step === 'uidcheck' || s.step === 'uidcheck_order') && text && text[0] !== '/') {
+    if (!/^\d{5,15}$/.test(text)) {
+      return tgSend(chatId, 'Player ID ঠিক নেই। শুধু সংখ্যার আইডিটা আবার লিখে পাঠান (৫–১৫ সংখ্যা)। কোনো অর্ডার তৈরি হয়নি।',
+        s.step === 'uidcheck_order'
+          ? [[{ text: '⬅️ UID লেখার ধাপে ফিরি', callback_data: 'order:changeuid' }],
+             [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]
+          : [[{ text: '❌ বাতিল', callback_data: 'uidcheck:cancel' }]]);
+    }
+    return tgRunUidCheck(chatId, s, text, s.step === 'uidcheck_order' ? 'order' : 'standalone');
+  }
   if (s && s.step === 'uid' && text && text[0] !== '/') {
     if (!/^\d{5,15}$/.test(text)) {
       return tgSend(chatId, 'Player ID ঠিক নেই। শুধু সংখ্যার আইডিটা আবার লিখে পাঠান (৫–১৫ সংখ্যা)।',
         [[{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
     }
+    if (s.uid !== text) s.playerName = (s.checkedUid === text) ? (s.checkedName || '') : '';
     s.uid = text;
     return tgShowConfirm(chatId, s);
   }
+  if (text === '/uid' || text === '/check' || text === '/uidcheck') return tgAskUidCheck(chatId);
   if (text === '/order' || text === '/buy') return tgShowCategories(chatId);
   if (text === '/balance') {
     const l = await enqueue(function () { return loadLedger(); });
