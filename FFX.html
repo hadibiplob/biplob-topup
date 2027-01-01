@@ -701,6 +701,8 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .or-row svg{font-size:20px;color:#64748b;flex-shrink:0}
 .or-row span{color:var(--mu);font-weight:500}
 .or-row b{margin-left:auto;text-align:right;font-weight:800;color:var(--tx);word-break:break-word}
+.or-note{margin-top:14px;padding:14px 16px;border-radius:16px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:14px;line-height:1.75}
+.or-note b{display:block;margin-bottom:4px;color:#881337}
 .or-empty{display:flex;flex-direction:column;align-items:center;text-align:center;margin-top:16px;padding:46px 20px;border-radius:22px;background:#fff;border:1px dashed #b7cdfb}
 .or-empty .eic{width:68px;height:68px;border-radius:50%;background:#e8f0ff;color:var(--v);display:grid;place-items:center;font-size:32px}
 .or-empty h3{margin-top:14px;font-size:17px;font-weight:800}
@@ -2934,13 +2936,16 @@ setInterval(fetchFreshAccountConfig, 15000);
     list.innerHTML='';
     empty.style.display=orders.length?'none':'flex';
     orders.forEach(function(o){
-      var st=String(o.status||'Completed'), cls=/pend|process/i.test(st)?'pending':(/cancel|fail|reject/i.test(st)?'cancelled':'');
+      var st=String(o.status||'Completed'), cls=/pend|process|approved/i.test(st)?'pending':(/cancel|fail|reject|refund/i.test(st)?'cancelled':'');
+      var stLabel=/refund/i.test(st)?'ওয়ালেটে ফেরত':st;
+      var note=String(o.note||o.customerNote||'');
+      if(!note && /refund/i.test(st) && o.refundedToWallet) note='আপনি ভুল প্লেয়ার আইডি দিয়ে অর্ডার করেছেন, সঠিক আইডি দিয়ে আবার অর্ডার করুন। আপনার অর্ডারকৃত টাকা ওয়েবসাইটের ওয়ালেটে যোগ করে দেওয়া হয়েছে।';
       var a=dt(o.date), b=dt(o.updated||o.date);
       var price=Number(o.price||0).toFixed(2);
       var c=document.createElement('article'); c.className='or-card';
       c.innerHTML=
         '<div class="or-hd"><span class="or-ico">'+ICO.box+'</span><div class="or-id">Order #'+esc(o.id)+'</div>'+
-        '<span class="or-st '+cls+'">'+(cls?'':ICO.ok)+esc(st)+'</span></div>'+
+        '<span class="or-st '+cls+'">'+(cls?'':ICO.ok)+esc(stLabel)+'</span></div>'+
         '<div class="or-dates">'+
           '<div class="or-dt"><span class="di">'+ICO.cal+'</span><div><small>Order Date</small><b>'+a.d+'</b><span>'+a.t+'</span></div></div>'+
           '<div class="or-dt"><span class="di">'+ICO.ref+'</span><div><small>Updated</small><b>'+b.d+'</b><span>'+b.t+'</span></div></div>'+
@@ -2949,7 +2954,8 @@ setInterval(fetchFreshAccountConfig, 15000);
           '<div class="or-row">'+ICO.pkg+'<span>Package</span><b>'+esc(o.package)+'</b></div>'+
           '<div class="or-row">'+ICO.card+'<span>Total Price</span><b>৳'+price+'</b></div>'+
           '<div class="or-row">'+ICO.user+'<span>Player ID</span><b>'+esc(o.playerId)+'</b></div>'+
-        '</div>';
+        '</div>'+
+        (note?'<div class="or-note"><b>গুরুত্বপূর্ণ নোট:</b>'+esc(note)+'</div>':'');
       list.appendChild(c);
     });
   };
@@ -3477,7 +3483,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow','pubgBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
   function refreshBalance(){ api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){}); }
   refreshBalance();
-  api('/api/orders').then(function(d){ if(typeof window.renderOrders==='function'){ window.renderOrders((d.orders||[]).map(function(o){ return {id:o.id||'',status:o.status||'',date:o.createdAt||o.date||'',updated:o.updatedAt||o.createdAt||'',package:o.packageName||o.package||'',price:o.price||0,playerId:o.uid||o.playerId||''}; })); } }).catch(function(){});
+  api('/api/orders').then(function(d){ if(typeof window.renderOrders==='function'){ window.renderOrders((d.orders||[]).map(function(o){ return {id:o.id||'',status:o.status||'',date:o.createdAt||o.date||'',updated:o.updatedAt||o.createdAt||'',package:o.packageName||o.package||'',price:o.price||0,playerId:o.uid||o.playerId||'',note:o.customerNote||'',refundedToWallet:!!o.refundedToWallet}; })); } }).catch(function(){});
   // RupantorPay Add Money
   var payBtn=el('amPayBtn');
   if(payBtn){ payBtn.addEventListener('click',function(){

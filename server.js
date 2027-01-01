@@ -784,6 +784,35 @@ function trxUsed(l, trx) {
          l.orders.some(function (o) { return o.trxId === trx && o.status !== 'rejected' && o.status !== 'refunded'; });
 }
 function balanceOf(l, sub) { return Math.round((Number(l.balances[sub]) || 0) * 100) / 100; }
+// Wrong Player ID / confirmed delivery failure: order money goes back to the
+// customer's website wallet (whatever they paid with) with a Bangla note in
+// My Orders. Call ONLY inside mutateLedger. Guards:
+//  - only 'approved' orders (money received, not delivered yet):
+//    Pending (no money), completed/delivered, already rejected/refunded: no.
+//  - any delivery item already completed: no full refund (partial delivery
+//    is handled by admin manually, never money + diamonds both).
+//  - refundedToWallet flag: credited exactly once, double refund impossible.
+const WRONG_UID_NOTE = 'আপনি ভুল প্লেয়ার আইডি দিয়ে অর্ডার করেছেন, সঠিক আইডি দিয়ে আবার অর্ডার করুন। আপনার অর্ডারকৃত টাকা ওয়েবসাইটের ওয়ালেটে যোগ করে দেওয়া হয়েছে।';
+function refundOrderToWallet(l, o, reason) {
+  if (!o || o.status !== 'approved') return false;
+  if (Array.isArray(o.deliveryItems) && o.deliveryItems.some(function (d) { return d && d.status === 'completed'; })) return false;
+  const amount = Math.round((Number(o.price) || 0) * 100) / 100;
+  if (!(amount > 0)) return false;
+  const now = new Date().toISOString();
+  if (!o.refundedToWallet) {
+    l.balances[o.userSub] = balanceOf(l, o.userSub) + amount;
+    o.refundedToWallet = true;
+    o.refundAmount = amount;
+    o.refundedAt = now;
+  }
+  o.status = 'refunded';
+  o.deliveryStatus = 'refunded_to_wallet';
+  o.deliveryError = '';
+  o.refundReason = reason || 'wrong_uid';
+  o.customerNote = WRONG_UID_NOTE;
+  o.updatedAt = now;
+  return true;
+}
 function findPackage(productKey, packageName) {
   const defs = getDefaults();
   const keys = productKey ? [productKey] : PRODUCTS.map(function (p) { return p.key; });
@@ -1008,7 +1037,7 @@ async function deliverOrder(orderId) {
     });
     if (!claim) return { skipped: true };
 
-    let allDone = true, failMsg = '', waitMsg = '';
+    let allDone = true, failMsg = '', waitMsg = '', wrongUid = false;
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       let packIds;
@@ -1031,9 +1060,20 @@ async function deliverOrder(orderId) {
       if (!r.ok) {
         allDone = false;
         const code = String((r.data && (r.data.error || r.data.code)) || '');
+        const msgText = String((r.data && (r.data.message || r.data.error || r.data.code)) || '');
         if (r.status === 402 || code === 'insufficient_balance') waitMsg = 'Arora ওয়ালেটে টাকা নেই — টাকা ভরলেই ডেলিভারি যাবে';
         else if (r.status === 401 || r.status === 403) waitMsg = 'Arora API key/IP সমস্যা (' + r.status + ')';
         else if (code === 'out_of_stock' || r.status === 409) waitMsg = 'Arora-তে স্টক/দাম বদলেছে: ' + it.aroraName;
+        else if ((r.status === 422 || /invalid|not.?found|wrong/i.test(code + ' ' + msgText)) &&
+                 /player|uid|user|account/i.test(code + ' ' + msgText)) {
+          // Arora rejected the Player ID itself: confirmed wrong UID.
+          wrongUid = true;
+          failMsg = 'ভুল প্লেয়ার আইডি — Arora ডেলিভারি নেয়নি (' + it.aroraName + ')';
+          await mutateLedger(function (l) {
+            const o = l.orders.find(function (x) { return x.id === orderId; });
+            if (o && o.deliveryItems && o.deliveryItems[i]) o.deliveryItems[i].status = 'failed';
+          });
+        }
         else failMsg = 'Arora অর্ডার নেয়নি (' + r.status + (code ? ' ' + code : '') + '): ' + it.aroraName;
         continue;
       }
@@ -1054,7 +1094,7 @@ async function deliverOrder(orderId) {
         });
       } else if (st === 'failed' || st === 'partial') {
         allDone = false;
-        failMsg = 'Arora ডেলিভারি ব্যর্থ/রিফান্ড (' + it.aroraName + ') — আবার চেষ্টা বাটন চাপুন বা নিজে দেখুন';
+        failMsg = 'Arora ডেলিভারি ব্যর্থ/রিফান্ড (' + it.aroraName + ') — ডেলিভারি না হলে টাকা কাস্টমারের ওয়ালেটে ফেরত যাবে';
         await mutateLedger(function (l) {
           const o = l.orders.find(function (x) { return x.id === orderId; });
           if (o && o.deliveryItems && o.deliveryItems[i]) {
@@ -1075,6 +1115,22 @@ async function deliverOrder(orderId) {
       });
       return { delivered: true };
     }
+    // Confirmed delivery failure (wrong Player ID rejected by Arora, or every
+    // Arora item failed/refunded and nothing was delivered): refund the full
+    // order price to the customer's website wallet, once, with the Bangla
+    // note in My Orders. Waiting problems (stock, Arora balance, key,
+    // network, still-processing) and partial deliveries never refund here.
+    const refunded = await mutateLedger(function (l) {
+      const o = l.orders.find(function (x) { return x.id === orderId; });
+      if (!o || o.status !== 'approved') return false;
+      const state = Array.isArray(o.deliveryItems) ? o.deliveryItems : [];
+      if (state.some(function (d) { return d && d.status === 'completed'; })) return false;
+      const allFailed = state.length === items.length &&
+        state.every(function (d) { return d && d.status === 'failed'; });
+      if (wrongUid || allFailed) return refundOrderToWallet(l, o, wrongUid ? 'wrong_uid' : 'delivery_failed');
+      return false;
+    });
+    if (refunded) return { delivered: false, refundedToWallet: true, error: WRONG_UID_NOTE };
     await markDelivery(orderId, failMsg ? 'failed' : 'waiting', failMsg || waitMsg || 'ডেলিভারি বাকি');
     return { delivered: false, error: failMsg || waitMsg };
   } catch (e) {
@@ -1176,12 +1232,16 @@ async function handlePaymentApi(req, res, pathname) {
         if (!o) throw new Error('অর্ডার পাওয়া যায়নি');
         if (['completed', 'delivered', 'rejected', 'refunded'].indexOf(o.status) !== -1) throw new Error('অর্ডার আগেই শেষ (' + o.status + ')');
         if ((st === 'completed' || st === 'delivered') && o.status !== 'approved') throw new Error('টাকা আসেনি (Pending) — এই অর্ডারে ডেলিভারি সম্পন্ন করা যাবে না');
-        // Refund wallet-paid orders back to balance exactly once.
-        if ((st === 'rejected' || st === 'refunded') && o.payWith === 'wallet' && !o.refundedToWallet) {
-          l.balances[o.userSub] = balanceOf(l, o.userSub) + o.price;
-          o.refundedToWallet = true;
+        if (st === 'refunded' && o.status === 'pending') throw new Error('টাকা আসেনি (Pending) — ফেরত দেওয়ার টাকা নেই, অর্ডার বাতিল করুন');
+        // Admin-confirmed wrong UID / failed delivery on a paid (approved)
+        // order: full price back to the customer's website wallet exactly
+        // once, whatever they paid with, plus the Bangla note in My Orders.
+        // Pending orders never refund; completed orders are blocked above.
+        let refunded = false;
+        if (st === 'rejected' || st === 'refunded') refunded = refundOrderToWallet(l, o, 'wrong_uid');
+        if (!refunded) {
+          o.status = st; o.updatedAt = new Date().toISOString(); if ((st === 'completed' || st === 'delivered') && !o.completedAt) o.completedAt = o.updatedAt;
         }
-        o.status = st; o.updatedAt = new Date().toISOString(); if ((st === 'completed' || st === 'delivered') && !o.completedAt) o.completedAt = o.updatedAt;
         return { order: o, balance: balanceOf(l, o.userSub) };
       });
       if (st === 'approved') triggerDelivery(om[1]);
@@ -1529,7 +1589,7 @@ function renderOrders(){
   if(o.status==='approved'){
    acts='<div class="acts"><button class="ghost" onclick="deliver(\\''+esc(o.id)+'\\')">↻ অটো ডেলিভারি আবার চেষ্টা</button>'+
         '<button class="done" onclick="ostatus(\\''+esc(o.id)+'\\',\\'completed\\')">✓ ডায়মন্ড দিয়েছি — Complete</button>'+
-        '<button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'refunded\\')">বাতিল / রিফান্ড</button></div>';
+        '<button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'refunded\\')">ভুল UID — ওয়ালেটে ফেরত</button></div>';
   } else if(o.status==='pending'){
    acts='<div class="meta" style="color:#b42318;font-weight:700">⚠ টাকা আসেনি — ডেলিভারি দেবেন না</div>'+
         '<div class="acts"><button class="bad" onclick="ostatus(\\''+esc(o.id)+'\\',\\'rejected\\')">বাতিল করুন</button></div>';
@@ -1540,6 +1600,7 @@ function renderOrders(){
    '<div class="meta"><span class="uid">UID: '+esc(o.uid)+'</span><br>দাম: <b>'+esc(o.price)+'৳</b> · '+pay+
    (o.trxId?'<br>TrxID: '+esc(o.trxId):'')+
    (o.deliveryStatus?'<br>ডেলিভারি: <b>'+esc(o.deliveryStatus)+'</b>'+(o.deliveryError?' — '+esc(o.deliveryError):''):'')+
+   (o.refundedToWallet?'<br>ওয়ালেটে ফেরত গেছে: <b>'+esc(o.refundAmount||o.price)+'৳</b>':'')+
    '<br>'+esc(o.email||'')+'<br>'+fmtTime(o.createdAt)+'</div>'+acts+'</div>';
  }).join(''):'<div class="item empty">এই তালিকায় কোনো অর্ডার নেই</div>';
 }
@@ -1560,7 +1621,7 @@ function renderPayments(){
 function act(p){if(p.indexOf('/reject')>0&&!confirm('এই পেমেন্ট বাতিল করবেন?'))return;
  api(p,{method:'POST',body:'{}'}).then(function(){msg('হয়ে গেছে');load()}).catch(function(e){showErr('panelErr',e.message)});}
 function ostatus(id,st){
- var q=st==='completed'?'ডায়মন্ড পাঠানো হয়ে গেছে? অর্ডার Complete করবেন?':'অর্ডার বাতিল/রিফান্ড করবেন? ওয়ালেটের অর্ডার হলে টাকা ব্যালেন্সে ফিরবে। সরাসরি পেমেন্ট হলে নিজে টাকা ফেরত দিতে হবে।';
+ var q=st==='completed'?'ডায়মন্ড পাঠানো হয়ে গেছে? অর্ডার Complete করবেন?':(st==='refunded'?'ভুল প্লেয়ার আইডি নিশ্চিত? ডেলিভারি হয়নি তো? অর্ডারের পুরো টাকা কাস্টমারের ওয়েবসাইট ওয়ালেটে ফেরত যাবে, আর My Orders-এ বাংলায় নোট দেখাবে।':'অর্ডার বাতিল করবেন? টাকা আসেনি বলে ওয়ালেটে কিছু ফিরবে না।');
  if(!confirm(q))return;
  api('/api/admin/orders/'+id+'/status',{method:'POST',body:JSON.stringify({status:st})})
  .then(function(){msg(st==='completed'?'অর্ডার Complete হয়েছে':'অর্ডার বাতিল/রিফান্ড হয়েছে');load()})
@@ -1812,12 +1873,13 @@ function sendTerms(res) {
     '<p>Zamidar TopUp থেকে Free Fire ডায়মন্ড ও প্যাকেজ কেনা যায়। অর্ডারের সময় সঠিক Game UID দেওয়া ক্রেতার দায়িত্ব। ' +
     'Zamidar TopUp sells Free Fire diamonds and packages. Providing the correct Game UID is the buyer\'s responsibility.</p>' +
     '<h2>ভুল UID (Wrong UID)</h2>' +
-    '<p>ভুল UID দিলে ডায়মন্ড অন্য অ্যাকাউন্টে চলে যেতে পারে এবং তা ফেরত আনা সম্ভব নয় — এর দায় Zamidar TopUp নেবে না। ' +
-    'অর্ডারের আগে UID ও ইন-গেম নাম ভালো করে মিলিয়ে নিন। ' +
-    'Top-ups sent to a wrong UID cannot be recovered and are not our responsibility. Please double-check your UID and in-game name before ordering.</p>' +
+    '<p>ভুল প্লেয়ার আইডি দিলে আর ডেলিভারি না হলে অর্ডারের টাকা আপনার ওয়েবসাইট ওয়ালেটে ফেরত যোগ হবে, সঠিক আইডি দিয়ে আবার অর্ডার করতে পারবেন। ' +
+    'তবে ডায়মন্ড যদি অন্য কারো অ্যাকাউন্টে পৌঁছে যায়, তা ফেরত আনা সম্ভব নয় — অর্ডারের আগে UID ও ইন-গেম নাম ভালো করে মিলিয়ে নিন। ' +
+    'If a wrong Player ID makes delivery fail, the order amount is credited back to your website wallet. ' +
+    'Top-ups already delivered to another account cannot be recovered. Please double-check your UID and in-game name before ordering.</p>' +
     '<h2>রিফান্ড (Refund)</h2>' +
-    '<p>আমাদের দিক থেকে ডেলিভারি ব্যর্থ হলে (ডায়মন্ড না পৌঁছালে) পুরো টাকা ফেরত দেওয়া হবে অথবা আবার ডেলিভারি দেওয়া হবে। ' +
-    'If delivery fails from our side, you will receive a full refund or a re-delivery.</p>' +
+    '<p>ডেলিভারি ব্যর্থ হলে (ডায়মন্ড না পৌঁছালে) পুরো টাকা ওয়েবসাইট ওয়ালেটে ফেরত দেওয়া হবে। ' +
+    'If delivery fails, the full amount is credited back to your website wallet.</p>' +
     '<h2>পেমেন্ট (Payment)</h2>' +
     '<p>bKash/Nagad-এ পেমেন্ট করে সঠিক Transaction ID দিতে হবে। ভুল Transaction ID দিলে অর্ডার দেরি হতে পারে। ' +
     'Please provide the correct bKash/Nagad Transaction ID after payment.</p>' +
