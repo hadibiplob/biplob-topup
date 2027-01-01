@@ -809,7 +809,13 @@ function refundOrderToWallet(l, o, reason) {
   o.deliveryStatus = 'refunded_to_wallet';
   o.deliveryError = '';
   o.refundReason = reason || 'wrong_uid';
-  o.customerNote = WRONG_UID_NOTE;
+  // Telegram customers may have no website (Google) wallet: their refund
+  // balance is kept under 'tg:<chatId>' and can be spent on the next bot
+  // order, so the money is never lost. Admin sees it on the order.
+  o.customerNote = o.telegramChatId
+    ? 'আপনি ভুল প্লেয়ার আইডি দিয়ে অর্ডার করেছেন, সঠিক আইডি দিয়ে আবার অর্ডার করুন। আপনার অর্ডারকৃত টাকা Telegram বটের ওয়ালেট ব্যালেন্সে যোগ করে দেওয়া হয়েছে — বটে পরের অর্ডারে ওই ব্যালেন্স দিয়ে পেমেন্ট করতে পারবেন।'
+    : WRONG_UID_NOTE;
+  o.refundWalletBalance = balanceOf(l, o.userSub);
   o.updatedAt = now;
   return true;
 }
@@ -904,6 +910,309 @@ const STOCK_OUT_KEYS = ['ff', 'in']; // FF Likes + Indonesia: visible, Stock Out
 const STOCK_OUT_PACKAGES = new Set(['PUBG 1800 UC', 'PUBG 3850 UC', 'PUBG 8100 UC']);
 function isStockOut(pkg) {
   return STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || STOCK_OUT_PACKAGES.has(pkg.name) || !ARORA_MAP[pkg.name];
+}
+
+// ===== Telegram bot orders =====
+// Bot orders are normal site orders (same ledger, same admin page, same
+// RupantorPay payment, same Arora delivery). The only extras: source,
+// telegramChatId/telegramName on the order, and a wallet keyed
+// 'tg:<chatId>' for refunds (spendable on the next bot order).
+// Token lives only in Render env TELEGRAM_BOT_TOKEN. Never log it.
+const TELEGRAM_API_BASE = (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
+// Webhook secret derived from the bot token (never stored/logged separately):
+// Telegram echoes it in X-Telegram-Bot-Api-Secret-Token, so forged updates
+// cannot create orders or spend a customer's bot wallet balance.
+function telegramWebhookSecret() {
+  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  return token ? crypto.createHash('sha256').update('zamidar-tg-webhook:' + token).digest('hex').slice(0, 64) : '';
+}
+const TG_CATEGORIES = [
+  { key: 'uid',  label: '💎 UID ডায়মন্ড', productKey: 'uid',
+    packages: ['25 Diamond', '50 Diamond', '115 Diamond', '240 Diamond', '355 Diamond', '480 Diamond', '610 Diamond', '850 Diamond', '1240 Diamond', '2530 Diamond', '5060 Diamond', '10120 Diamond'] },
+  { key: 'wm',   label: '📅 Weekly / Monthly', productKey: 'wm',
+    packages: ['WEEKLY', '2X WEEKLY', '3X WEEKLY', 'MONTHLY', '2X MONTHLY', '1X WEEKLY+1X MONTHLY', '3X WEEKLY+1X MONTHLY'] },
+  { key: 'wl',   label: '⚡ Weekly Lite', productKey: 'wl',
+    packages: ['1X Weekly Lite', '2X Weekly Lite', '3X Weekly Lite', '5X Weekly Lite'] },
+  { key: 'pubg', label: '🎯 PUBG Mobile UC', productKey: 'pubg',
+    packages: ['PUBG 60 UC', 'PUBG 325 UC', 'PUBG 660 UC', 'PUBG 1800 UC', 'PUBG 3850 UC', 'PUBG 8100 UC'] }
+];
+function tgCategory(key) { return TG_CATEGORIES.find(function (c) { return c.key === key; }) || null; }
+function tgPackages(cat) {
+  // Real sell prices only; Stock Out packages are never offered in the bot.
+  return cat.packages.map(function (name) {
+    const hit = findPackage(cat.productKey, name);
+    const pkg = hit || { productKey: cat.productKey, name: name, label: name, price: SELL_PRICES[name] || 0 };
+    pkg.price = SELL_PRICES[name] || pkg.price;
+    return pkg;
+  }).filter(function (pkg) { return pkg.price > 0 && !isStockOut(pkg); });
+}
+function tgPkgLabel(pkg) {
+  const short = String(pkg.name).replace(/^PUBG /, '');
+  return short + ' — ' + pkg.price + '৳';
+}
+async function tgApi(method, payload) {
+  const token = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  if (!token) return false;
+  try {
+    const r = await fetch(TELEGRAM_API_BASE + '/bot' + token + '/' + method, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
+    });
+    return r.ok;
+  } catch (e) { return false; }
+}
+function tgSend(chatId, text, keyboard) {
+  const payload = { chat_id: chatId, text: text };
+  if (keyboard) payload.reply_markup = { inline_keyboard: keyboard };
+  return tgApi('sendMessage', payload);
+}
+function tgHomeKeyboard() {
+  return [
+    [{ text: '🛒 অর্ডার করুন', callback_data: 'order:start' }],
+    [{ text: '💰 আমার ব্যালেন্স', callback_data: 'order:balance' }],
+    [{ text: '🌐 ওয়েবসাইটে অর্ডার করুন', url: 'https://zamidartopup.com' }],
+    [{ text: '📱 অ্যাপ ডাউনলোড', url: 'https://zamidartopup.com/ZamidarTopUp.apk' }],
+    [{ text: '💬 সাপোর্ট', url: 'https://t.me/aloktopup2' }]
+  ];
+}
+const TG_PRICES = '💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nবটেই অর্ডার করতে নিচের বাটনে চাপ দিন 👇';
+
+// One in-progress bot order per chat. Memory only: a server restart just
+// means the customer taps "অর্ডার করুন" again; placed orders are in the
+// ledger and are never affected.
+const tgSessions = new Map();
+const TG_SESSION_MS = 30 * 60 * 1000;
+function tgSession(chatId) {
+  const s = tgSessions.get(String(chatId));
+  if (!s) return null;
+  if (Date.now() - s.at > TG_SESSION_MS) { tgSessions.delete(String(chatId)); return null; }
+  return s;
+}
+setInterval(function () {
+  const now = Date.now();
+  tgSessions.forEach(function (s, k) { if (now - s.at > TG_SESSION_MS) tgSessions.delete(k); });
+}, 10 * 60 * 1000).unref();
+
+// Tell the bot customer about their order exactly once per stage
+// (approved / completed / refunded). The flag is claimed in the ledger
+// before sending and cleared if the send fails, so a retry can resend
+// but a duplicate webhook/delivery can never double-message.
+async function notifyTelegramOrder(orderId, kind) {
+  try {
+    const flag = kind === 'completed' ? 'tgNotifiedCompletedAt'
+      : kind === 'refunded' ? 'tgNotifiedRefundedAt' : 'tgNotifiedApprovedAt';
+    const claimed = await mutateLedger(function (l) {
+      const o = l.orders.find(function (x) { return x.id === orderId; });
+      if (!o || !o.telegramChatId || o[flag]) return null;
+      if (kind === 'completed' && o.status !== 'completed' && o.status !== 'delivered') return null;
+      if (kind === 'refunded' && o.status !== 'refunded') return null;
+      if (kind === 'approved' && o.status === 'pending') return null; // Pending = no money, no message
+      o[flag] = new Date().toISOString();
+      return { chatId: o.telegramChatId, pkg: o.packageLabel || o.packageName, price: o.price, uid: o.uid,
+               refundAmount: o.refundAmount || o.price, balance: balanceOf(l, o.userSub) };
+    });
+    if (!claimed) return false;
+    let text;
+    if (kind === 'completed') {
+      text = '✅ অর্ডার সম্পন্ন!\n\n' + claimed.pkg + ' — ' + claimed.price + '৳\nPlayer ID: ' + claimed.uid +
+        '\n\nডেলিভারি হয়ে গেছে। Zamidar TopUp-এর সাথে থাকার জন্য ধন্যবাদ 💎';
+    } else if (kind === 'refunded') {
+      text = '⚠️ অর্ডার ডেলিভারি হয়নি\n\n' + claimed.pkg + ' — ' + claimed.price + '৳\nPlayer ID: ' + claimed.uid +
+        '\n\nভুল প্লেয়ার আইডির কারণে ডেলিভারি হয়নি। আপনার ' + claimed.refundAmount + '৳ বটের ওয়ালেট ব্যালেন্সে যোগ করে দেওয়া হয়েছে' +
+        ' (এখন ব্যালেন্স: ' + claimed.balance + '৳)। সঠিক আইডি দিয়ে আবার অর্ডার করুন, ওই ব্যালেন্স দিয়েই পেমেন্ট করতে পারবেন। টাকা হারায়নি।';
+    } else {
+      text = '💳 টাকা পেয়েছি!\n\n' + claimed.pkg + ' — ' + claimed.price + '৳\nPlayer ID: ' + claimed.uid +
+        '\n\nডেলিভারি চলছে, শেষ হলেই এখানে জানিয়ে দেবো।';
+    }
+    const ok = await tgSend(claimed.chatId, text, tgHomeKeyboard());
+    if (!ok) {
+      await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === orderId; });
+        if (o) delete o[flag];
+      }).catch(function () {});
+    }
+    return ok;
+  } catch (e) { return false; }
+}
+
+async function tgShowCategories(chatId) {
+  tgSessions.set(String(chatId), { step: 'category', at: Date.now() });
+  const rows = TG_CATEGORIES.map(function (c) { return [{ text: c.label, callback_data: 'order:cat:' + c.key }]; });
+  rows.push([{ text: '❌ বাতিল', callback_data: 'order:cancel' }]);
+  await tgSend(chatId, '🛒 কোনটা অর্ডার করবেন? ক্যাটাগরি বেছে নিন 👇', rows);
+}
+async function tgShowPackages(chatId, catKey) {
+  const cat = tgCategory(catKey);
+  if (!cat) return tgShowCategories(chatId);
+  tgSessions.set(String(chatId), { step: 'package', cat: catKey, at: Date.now() });
+  const pkgs = tgPackages(cat);
+  const rows = [];
+  for (let i = 0; i < pkgs.length; i += 2) {
+    rows.push(pkgs.slice(i, i + 2).map(function (pkg, j) {
+      return { text: tgPkgLabel(pkg), callback_data: 'order:pkg:' + catKey + ':' + (i + j) };
+    }));
+  }
+  rows.push([{ text: '⬅️ পেছনে', callback_data: 'order:start' }, { text: '❌ বাতিল', callback_data: 'order:cancel' }]);
+  await tgSend(chatId, cat.label + '\n\nপ্যাকেজ বেছে নিন 👇', rows);
+}
+async function tgAskUid(chatId, s) {
+  s.step = 'uid'; s.at = Date.now();
+  await tgSend(chatId,
+    'আপনি বেছেছেন: ' + s.pkg.name + ' — ' + s.pkg.price + '৳\n\nএবার আপনার Player ID (UID) লিখে পাঠান।\n⚠️ আইডি ভুল হলে ডেলিভারি হবে না, তাই ভালো করে মিলিয়ে লিখুন।',
+    [[{ text: '⬅️ প্যাকেজ বদলাই', callback_data: 'order:cat:' + s.cat }], [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+}
+async function tgShowConfirm(chatId, s) {
+  s.step = 'confirm'; s.at = Date.now();
+  const l = await enqueue(function () { return loadLedger(); });
+  const bal = balanceOf(l, 'tg:' + chatId);
+  const rows = [[{ text: '✅ নিশ্চিত করুন — পেমেন্ট লিংক নিন', callback_data: 'order:paylink' }]];
+  if (bal >= s.pkg.price) {
+    rows.push([{ text: '👛 ওয়ালেট ব্যালেন্স (' + bal + '৳) দিয়ে অর্ডার করুন', callback_data: 'order:paywallet' }]);
+  }
+  rows.push([{ text: '✏️ Player ID বদলাই', callback_data: 'order:changeuid' }, { text: '❌ বাতিল', callback_data: 'order:cancel' }]);
+  await tgSend(chatId,
+    'অর্ডার ঠিক আছে কিনা দেখে নিন:\n\nপ্যাকেজ: ' + s.pkg.name + '\nদাম: ' + s.pkg.price + '৳\nPlayer ID: ' + s.uid +
+    '\n\nঠিক থাকলে নিশ্চিত করুন। পেমেন্ট লিংকে টাকা পাঠালেই অর্ডার সাইটে জমা হবে আর ডেলিভারি শুরু হবে।',
+    rows);
+}
+// Claim the session synchronously so a double-tap can never create two
+// orders / two payment links for one confirmation.
+function tgClaimSession(chatId) {
+  const s = tgSession(chatId);
+  if (!s || s.step !== 'confirm' || s.claimed) return null;
+  s.claimed = true; s.step = 'creating'; s.at = Date.now();
+  return s;
+}
+async function tgPayLink(chatId, from) {
+  const s = tgClaimSession(chatId);
+  if (!s) { await tgSend(chatId, 'এই অর্ডারটা আগেই তৈরি হয়ে গেছে, অথবা সময় শেষ। নতুন অর্ডার করতে নিচের বাটনে চাপ দিন।', tgHomeKeyboard()); return; }
+  try {
+    const made = await createRupantorOrder({
+      userSub: 'tg:' + chatId,
+      userName: tgDisplayName(from),
+      email: '',
+      productKey: s.pkg.productKey,
+      packageName: s.pkg.name,
+      uid: s.uid,
+      source: 'telegram',
+      telegramChatId: chatId,
+      telegramName: tgDisplayName(from)
+    });
+    tgSessions.delete(String(chatId));
+    await tgSend(chatId,
+      '🧾 অর্ডার তৈরি হয়েছে\n\nপ্যাকেজ: ' + s.pkg.name + '\nদাম: ' + s.pkg.price + '৳\nPlayer ID: ' + s.uid +
+      '\n\nনিচের বাটনে চাপ দিয়ে ' + s.pkg.price + '৳ পেমেন্ট করুন। টাকা পেলেই ডেলিভারি শুরু হবে আর শেষ হলে এখানেই জানিয়ে দেবো।' +
+      '\n⚠️ একই লিংকে দুইবার টাকা পাঠাবেন না।',
+      [[{ text: '💳 ' + s.pkg.price + '৳ পেমেন্ট করুন', url: made.payment_url }],
+       [{ text: '🛒 নতুন অর্ডার', callback_data: 'order:start' }]]);
+  } catch (e) {
+    s.claimed = false; s.step = 'confirm'; s.at = Date.now();
+    await tgSend(chatId, 'পেমেন্ট লিংক তৈরি করা যায়নি: ' + ((e && e.message) || 'একটু পরে আবার চেষ্টা করুন'),
+      [[{ text: '🔁 আবার চেষ্টা করুন', callback_data: 'order:paylink' }], [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+  }
+}
+async function tgPayWallet(chatId, from) {
+  const s = tgClaimSession(chatId);
+  if (!s) { await tgSend(chatId, 'এই অর্ডারটা আগেই তৈরি হয়ে গেছে, অথবা সময় শেষ। নতুন অর্ডার করতে নিচের বাটনে চাপ দিন।', tgHomeKeyboard()); return; }
+  try {
+    const out = await mutateLedger(function (l) {
+      const sub = 'tg:' + chatId;
+      if (balanceOf(l, sub) < s.pkg.price) throw new Error('ওয়ালেটে যথেষ্ট ব্যালেন্স নেই');
+      l.balances[sub] = Math.round((balanceOf(l, sub) - s.pkg.price) * 100) / 100;
+      const o = { id: newId('ord_'), userSub: sub, userName: tgDisplayName(from), email: '',
+        productKey: s.pkg.productKey, packageName: s.pkg.name, packageLabel: s.pkg.label, price: s.pkg.price,
+        uid: s.uid, payWith: 'wallet', method: 'telegram_wallet', senderNumber: '', trxId: '',
+        status: 'approved', paidAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+        source: 'telegram', telegramChatId: chatId, telegramName: tgDisplayName(from) };
+      l.orders.push(o);
+      return { order: o, balance: balanceOf(l, sub) };
+    });
+    tgSessions.delete(String(chatId));
+    await tgSend(chatId,
+      '✅ ওয়ালেট ব্যালেন্স দিয়ে অর্ডার হয়েছে\n\nপ্যাকেজ: ' + s.pkg.name + '\nদাম: ' + s.pkg.price + '৳\nPlayer ID: ' + s.uid +
+      '\nবাকি ব্যালেন্স: ' + out.balance + '৳\n\nডেলিভারি চলছে, শেষ হলেই এখানে জানিয়ে দেবো।',
+      tgHomeKeyboard());
+    triggerDelivery(out.order.id);
+  } catch (e) {
+    s.claimed = false; s.step = 'confirm'; s.at = Date.now();
+    await tgSend(chatId, (e && e.message) || 'অর্ডার করা যায়নি, আবার চেষ্টা করুন',
+      [[{ text: '💳 পেমেন্ট লিংক নিন', callback_data: 'order:paylink' }], [{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+  }
+}
+function tgDisplayName(from) {
+  if (!from) return 'Telegram Customer';
+  const name = [from.first_name, from.last_name].filter(Boolean).join(' ').trim();
+  return (name || (from.username ? '@' + from.username : 'Telegram Customer')).slice(0, 80);
+}
+async function handleTelegramUpdate(up) {
+  const cb = up && up.callback_query;
+  if (cb) {
+    const chatId = cb.message && cb.message.chat && cb.message.chat.id;
+    if (!chatId) return;
+    // Orders/wallet only in a private chat with the bot, never in a group
+    // where someone else could tap through another customer's balance.
+    if (cb.message.chat.type && cb.message.chat.type !== 'private') {
+      return tgSend(chatId, 'অর্ডার করতে বটের সাথে সরাসরি (private) চ্যাটে আসুন: @zamidartopup_bot');
+    }
+    tgApi('answerCallbackQuery', { callback_query_id: cb.id }).catch(function () {});
+    const data = String(cb.data || '');
+    const from = cb.from || {};
+    if (data === 'order:start') return tgShowCategories(chatId);
+    if (data === 'order:cancel') {
+      tgSessions.delete(String(chatId));
+      return tgSend(chatId, 'অর্ডার বাতিল করা হয়েছে। আবার অর্ডার করতে নিচের বাটনে চাপ দিন।', tgHomeKeyboard());
+    }
+    if (data === 'order:balance') {
+      const l = await enqueue(function () { return loadLedger(); });
+      return tgSend(chatId, '💰 আপনার বট ওয়ালেট ব্যালেন্স: ' + balanceOf(l, 'tg:' + chatId) + '৳\n\nএই ব্যালেন্স দিয়ে বটে অর্ডার করতে পারবেন।', tgHomeKeyboard());
+    }
+    if (data.indexOf('order:cat:') === 0) return tgShowPackages(chatId, data.slice('order:cat:'.length));
+    if (data.indexOf('order:pkg:') === 0) {
+      const parts = data.split(':'); // order:pkg:<cat>:<index>
+      const cat = tgCategory(parts[2]);
+      const pkgs = cat ? tgPackages(cat) : [];
+      const pkg = pkgs[Number(parts[3])];
+      if (!cat || !pkg) return tgShowCategories(chatId);
+      const s = { step: 'uid', cat: cat.key, pkg: pkg, uid: '', at: Date.now() };
+      tgSessions.set(String(chatId), s);
+      return tgAskUid(chatId, s);
+    }
+    if (data === 'order:changeuid') {
+      const s = tgSession(chatId);
+      if (!s || !s.pkg) return tgShowCategories(chatId);
+      return tgAskUid(chatId, s);
+    }
+    if (data === 'order:paylink') return tgPayLink(chatId, from);
+    if (data === 'order:paywallet') return tgPayWallet(chatId, from);
+    return tgSend(chatId, TG_PRICES, tgHomeKeyboard());
+  }
+  const msg = (up && up.message) || {};
+  const chatId = msg.chat && msg.chat.id;
+  if (!chatId) return;
+  if (msg.chat.type && msg.chat.type !== 'private') {
+    return tgSend(chatId, 'অর্ডার করতে বটের সাথে সরাসরি (private) চ্যাটে আসুন: @zamidartopup_bot');
+  }
+  const text = String(msg.text || '').trim();
+  const s = tgSession(chatId);
+  if (s && s.step === 'uid' && text && text[0] !== '/') {
+    if (!/^\d{5,15}$/.test(text)) {
+      return tgSend(chatId, 'Player ID ঠিক নেই। শুধু সংখ্যার আইডিটা আবার লিখে পাঠান (৫–১৫ সংখ্যা)।',
+        [[{ text: '❌ বাতিল', callback_data: 'order:cancel' }]]);
+    }
+    s.uid = text;
+    return tgShowConfirm(chatId, s);
+  }
+  if (text === '/order' || text === '/buy') return tgShowCategories(chatId);
+  if (text === '/balance') {
+    const l = await enqueue(function () { return loadLedger(); });
+    return tgSend(chatId, '💰 আপনার বট ওয়ালেট ব্যালেন্স: ' + balanceOf(l, 'tg:' + chatId) + '৳', tgHomeKeyboard());
+  }
+  const reply = (text === '/start' || text.indexOf('/start ') === 0)
+    ? 'আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n' + TG_PRICES
+    : TG_PRICES;
+  return tgSend(chatId, reply, tgHomeKeyboard());
 }
 
 async function aroraFetch(method, pathname, body) {
@@ -1113,6 +1422,7 @@ async function deliverOrder(orderId) {
           o.completedAt = new Date().toISOString(); o.updatedAt = o.completedAt;
         }
       });
+      notifyTelegramOrder(orderId, 'completed').catch(function () {});
       return { delivered: true };
     }
     // Confirmed delivery failure (wrong Player ID rejected by Arora, or every
@@ -1130,7 +1440,10 @@ async function deliverOrder(orderId) {
       if (wrongUid || allFailed) return refundOrderToWallet(l, o, wrongUid ? 'wrong_uid' : 'delivery_failed');
       return false;
     });
-    if (refunded) return { delivered: false, refundedToWallet: true, error: WRONG_UID_NOTE };
+    if (refunded) {
+      notifyTelegramOrder(orderId, 'refunded').catch(function () {});
+      return { delivered: false, refundedToWallet: true, error: WRONG_UID_NOTE };
+    }
     await markDelivery(orderId, failMsg ? 'failed' : 'waiting', failMsg || waitMsg || 'ডেলিভারি বাকি');
     return { delivered: false, error: failMsg || waitMsg };
   } catch (e) {
@@ -1244,7 +1557,9 @@ async function handlePaymentApi(req, res, pathname) {
         }
         return { order: o, balance: balanceOf(l, o.userSub) };
       });
-      if (st === 'approved') triggerDelivery(om[1]);
+      if (st === 'approved') { notifyTelegramOrder(om[1], 'approved').catch(function () {}); triggerDelivery(om[1]); }
+      if (st === 'completed' || st === 'delivered') notifyTelegramOrder(om[1], 'completed').catch(function () {});
+      if (out.order && out.order.status === 'refunded') notifyTelegramOrder(om[1], 'refunded').catch(function () {});
       sendJson(res, 200, out); return true;
     }
     sendJson(res, 404, { error: 'Not found' }); return true;
@@ -1315,7 +1630,7 @@ async function handlePaymentApi(req, res, pathname) {
 // server-to-server via verify-payment and amount must match exactly.
 const RUPANTOR_API_KEY = (process.env.RUPANTOR_API_KEY || '').trim();
 const RUPANTOR_API_BASE = (process.env.RUPANTOR_API_BASE || 'https://payment.rupantorpay.com').replace(/\/$/, '');
-const SITE_BASE = 'https://zamidartopup.com';
+const SITE_BASE = (process.env.SITE_BASE || 'https://zamidartopup.com').replace(/\/$/, '');
 
 async function rupantorFetch(pathname, body) {
   if (!RUPANTOR_API_KEY) throw new Error('পেমেন্ট সিস্টেম এখনও সেট করা হয়নি');
@@ -1348,13 +1663,85 @@ function normRupantorStatus(v) {
   if (s === '0' || s === '1' || s === 'pending' || s === 'processing') return 'pending';
   return s || 'unknown';
 }
+// Create a Pending order + RupantorPay payment link. Shared by the website
+// and the Telegram bot, so bot orders land in the same admin page and are
+// delivered by the same system. Pending = no money yet, never delivered.
+// Telegram re-taps reuse the still-pending order's payment link instead of
+// creating a second order that could be paid twice.
+async function createRupantorOrder(opts) {
+  const uid = String(opts.uid || '').trim();
+  if (!/^\d{5,15}$/.test(uid)) throw new Error('সঠিক প্লেয়ার আইডি দিন');
+  const pkg = findPackage(String(opts.productKey || ''), String(opts.packageName || '')) ||
+    (SELL_PRICES[opts.packageName] ? { productKey: opts.productKey, name: opts.packageName, label: opts.packageName, price: SELL_PRICES[opts.packageName] } : null);
+  if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি, আবার সিলেক্ট করুন');
+  if (isStockOut(pkg)) throw new Error('এই প্যাকেজ এখন Stock Out');
+  if (!RUPANTOR_API_KEY) throw new Error('পেমেন্ট সিস্টেম এখনও সেট করা হয়নি');
+  const made = await mutateLedger(function (l) {
+    if (opts.telegramChatId) {
+      const recent = l.orders.find(function (o) {
+        return o.telegramChatId === opts.telegramChatId && o.status === 'pending' &&
+          o.packageName === pkg.name && o.uid === uid && o.paymentUrl &&
+          Date.now() - Date.parse(o.createdAt || 0) < 60 * 60 * 1000;
+      });
+      if (recent) {
+        const p = l.payments.find(function (x) { return x.id === recent.paymentId; });
+        return { order: recent, payment: p, payment_url: recent.paymentUrl, reused: true };
+      }
+    }
+    const o = { id: newId('ord_'), userSub: opts.userSub, userName: opts.userName || '', email: opts.email || '',
+      productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid,
+      payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending',
+      createdAt: new Date().toISOString() };
+    if (opts.source) o.source = opts.source;
+    if (opts.telegramChatId) { o.telegramChatId = opts.telegramChatId; o.telegramName = opts.telegramName || ''; }
+    const p = { id: newId('pay_'), userSub: opts.userSub, email: opts.email || '', method: 'rupantorpay',
+      amount: pkg.price, senderNumber: '', trxId: '', status: 'pending', orderId: o.id, purpose: 'order',
+      createdAt: new Date().toISOString() };
+    if (opts.telegramChatId) p.telegramChatId = opts.telegramChatId;
+    o.paymentId = p.id;
+    l.orders.push(o); l.payments.push(p);
+    return { order: o, payment: p };
+  });
+  if (made.reused) return made;
+  try {
+    const r = await rupantorFetch('/api/payment/checkout', {
+      fullname: opts.userName || 'Zamidar TopUp Customer',
+      email: opts.email || '',
+      amount: pkg.price,
+      webhook_url: SITE_BASE + '/api/rupantor/webhook?pid=' + encodeURIComponent(made.payment.id),
+      success_url: SITE_BASE + '/?pay=success&type=order&pid=' + encodeURIComponent(made.payment.id),
+      cancel_url: SITE_BASE + '/?pay=cancel&type=order&pid=' + encodeURIComponent(made.payment.id)
+    });
+    const url = pickField(r.data, ['payment_url', 'paymentUrl', 'url', 'redirect_url']);
+    if (!r.ok || !url || !/^https:\/\//i.test(String(url))) throw new Error('পেমেন্ট পেজ তৈরি করা যায়নি, একটু পরে আবার চেষ্টা করুন');
+    await mutateLedger(function (l) {
+      const o = l.orders.find(function (x) { return x.id === made.order.id; });
+      const p = l.payments.find(function (x) { return x.id === made.payment.id; });
+      if (o) o.paymentUrl = String(url);
+      if (p) p.paymentUrl = String(url);
+    }).catch(function () {});
+    made.payment_url = String(url);
+    return made;
+  } catch (e) {
+    await mutateLedger(function (l) {
+      const p = l.payments.find(function (x) { return x.id === made.payment.id; });
+      const o = l.orders.find(function (x) { return x.id === made.order.id; });
+      if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
+      if (o && o.status === 'pending') { o.status = 'rejected'; o.updatedAt = new Date().toISOString(); }
+    }).catch(function () {});
+    throw e;
+  }
+}
 // Verify with RupantorPay and credit wallet exactly once. Returns outcome object.
 async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
   const l0 = await enqueue(function () { return loadLedger(); });
   const p0 = l0.payments.find(function (x) { return x.id === pid; });
   if (!p0 || p0.method !== 'rupantorpay') return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
   if (expectedSub && p0.userSub !== expectedSub) return { ok: false, error: 'পেমেন্ট পাওয়া যায়নি' };
-  if (p0.status === 'approved') return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l0, p0.userSub), orderId: p0.orderId || null };
+  if (p0.status === 'approved') {
+    if (p0.orderId) { notifyTelegramOrder(p0.orderId, 'approved').catch(function () {}); triggerDelivery(p0.orderId); }
+    return { ok: true, status: 'approved', duplicate: true, balance: balanceOf(l0, p0.userSub), orderId: p0.orderId || null };
+  }
   if (!transactionId) return { ok: false, status: p0.status, error: 'Transaction ID পাওয়া যায়নি' };
   const v = await rupantorFetch('/api/payment/verify-payment', { transaction_id: String(transactionId) });
   const st = normRupantorStatus(pickField(v.data, ['status', 'payment_status', 'state']));
@@ -1393,7 +1780,11 @@ async function rupantorVerifyAndCredit(pid, transactionId, expectedSub) {
     l.balances[p.userSub] = Math.round((balanceOf(l, p.userSub) + p.amount) * 100) / 100;
     return { ok: true, status: 'approved', balance: balanceOf(l, p.userSub) };
   });
-  if (out && out.orderId) triggerDelivery(out.orderId);
+  if (out && out.orderId) {
+    // Money received (Approved): tell the bot customer, then deliver.
+    notifyTelegramOrder(out.orderId, 'approved').catch(function () {});
+    triggerDelivery(out.orderId);
+  }
   return out;
 }
 
@@ -1430,39 +1821,17 @@ async function handleRupantorApi(req, res, pathname, query) {
   }
 
   if (pathname === '/api/rupantor/order-checkout') {
-    const uid = String(body.uid || '').trim();
-    if (!/^\d{5,15}$/.test(uid)) throw new Error('সঠিক প্লেয়ার আইডি দিন');
-    const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
-    if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি, আবার সিলেক্ট করুন');
-    if (isStockOut(pkg)) throw new Error('এই প্যাকেজ এখন Stock Out');
     if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
-    const made = await mutateLedger(function (l) {
-      const o = { id: newId('ord_'), userSub: user.sub, userName: user.name || '', email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
-      const p = { id: newId('pay_'), userSub: user.sub, email: user.email || '', method: 'rupantorpay', amount: pkg.price, senderNumber: '', trxId: '', status: 'pending', orderId: o.id, purpose: 'order', createdAt: new Date().toISOString() };
-      o.paymentId = p.id;
-      l.orders.push(o); l.payments.push(p);
-      return { order: o, payment: p };
-    });
     try {
-      const r = await rupantorFetch('/api/payment/checkout', {
-        fullname: user.name || 'Zamidar TopUp Customer',
-        email: user.email || '',
-        amount: pkg.price,
-        webhook_url: SITE_BASE + '/api/rupantor/webhook?pid=' + encodeURIComponent(made.payment.id),
-        success_url: SITE_BASE + '/?pay=success&type=order&pid=' + encodeURIComponent(made.payment.id),
-        cancel_url: SITE_BASE + '/?pay=cancel&type=order&pid=' + encodeURIComponent(made.payment.id)
+      const made = await createRupantorOrder({
+        userSub: user.sub, userName: user.name || '', email: user.email || '',
+        productKey: String(body.productKey || ''), packageName: String(body.packageName || ''),
+        uid: String(body.uid || ''), source: 'website'
       });
-      const url = pickField(r.data, ['payment_url', 'paymentUrl', 'url', 'redirect_url']);
-      if (!r.ok || !url || !/^https:\/\//i.test(String(url))) throw new Error('পেমেন্ট পেজ তৈরি করা যায়নি, একটু পরে আবার চেষ্টা করুন');
-      sendJson(res, 200, { payment_url: String(url), pid: made.payment.id, orderId: made.order.id, amount: pkg.price });
+      sendJson(res, 200, { payment_url: made.payment_url, pid: made.payment.id, orderId: made.order.id, amount: made.order.price });
     } catch (e) {
-      await mutateLedger(function (l) {
-        const p = l.payments.find(function (x) { return x.id === made.payment.id; });
-        const o = l.orders.find(function (x) { return x.id === made.order.id; });
-        if (p && p.status === 'pending') { p.status = 'rejected'; p.rejectedAt = new Date().toISOString(); }
-        if (o && o.status === 'pending') { o.status = 'rejected'; o.updatedAt = new Date().toISOString(); }
-      }).catch(function () {});
-      sendJson(res, 502, { error: (e && e.message) || 'পেমেন্ট পেজ তৈরি করা যায়নি' });
+      const msg = (e && e.message) || 'পেমেন্ট পেজ তৈরি করা যায়নি';
+      sendJson(res, /প্লেয়ার আইডি|প্যাকেজ|Stock Out/.test(msg) ? 400 : 502, { error: msg });
     }
     return true;
   }
@@ -1600,7 +1969,8 @@ function renderOrders(){
    '<div class="meta"><span class="uid">UID: '+esc(o.uid)+'</span><br>দাম: <b>'+esc(o.price)+'৳</b> · '+pay+
    (o.trxId?'<br>TrxID: '+esc(o.trxId):'')+
    (o.deliveryStatus?'<br>ডেলিভারি: <b>'+esc(o.deliveryStatus)+'</b>'+(o.deliveryError?' — '+esc(o.deliveryError):''):'')+
-   (o.refundedToWallet?'<br>ওয়ালেটে ফেরত গেছে: <b>'+esc(o.refundAmount||o.price)+'৳</b>':'')+
+   (o.refundedToWallet?'<br>ওয়ালেটে ফেরত গেছে: <b>'+esc(o.refundAmount||o.price)+'৳</b>'+(o.refundWalletBalance!==undefined?' · ওয়ালেট ব্যালেন্স এখন: <b>'+esc(o.refundWalletBalance)+'৳</b>':''):'')+
+   (o.telegramChatId?'<br>📱 Telegram বটের অর্ডার · '+esc(o.telegramName||o.userName||'')+' · Chat ID: '+esc(o.telegramChatId):'')+
    '<br>'+esc(o.email||'')+'<br>'+fmtTime(o.createdAt)+'</div>'+acts+'</div>';
  }).join(''):'<div class="item empty">এই তালিকায় কোনো অর্ডার নেই</div>';
 }
@@ -1912,24 +2282,18 @@ function handle(req, res) {
   }
 
   if (req.method === 'POST' && pathname === '/api/telegram/webhook') {
+    const tgSecret = telegramWebhookSecret();
+    if (tgSecret && String(req.headers['x-telegram-bot-api-secret-token'] || '') !== tgSecret) {
+      res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end('{"ok":false}');
+    }
     let body=''; req.on('data',function(c){body+=c; if(body.length>100000) req.destroy();});
     req.on('end',function(){
+      // Answer Telegram at once; the order flow runs after.
       res.writeHead(200,{'Content-Type':'application/json'}); res.end('{"ok":true}');
-      try{
-        const up=JSON.parse(body||'{}');
-        const msg=up.message||{};
-        const chatId=msg.chat&&msg.chat.id;
-        const text=(msg.text||'').trim();
-        const token=process.env.TELEGRAM_BOT_TOKEN;
-        if(!chatId||!token) return;
-        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
-        let reply=prices;
-        if(text==='/start') reply='আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n'+prices;
-        const payload=JSON.stringify({chat_id:chatId,text:reply,reply_markup:{inline_keyboard:[[{text:'🛒 ওয়েবসাইটে অর্ডার করুন',url:'https://zamidartopup.com'}],[{text:'📱 অ্যাপ ডাউনলোড',url:'https://zamidartopup.com/ZamidarTopUp.apk'}],[{text:'💬 সাপোর্ট',url:'https://t.me/aloktopup2'}]]}});
-        const https=require('https');
-        const r=https.request({hostname:'api.telegram.org',path:'/bot'+token+'/sendMessage',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},function(resp){resp.resume();});
-        r.on('error',function(){}); r.end(payload);
-      }catch(e){}
+      try {
+        const up = JSON.parse(body || '{}');
+        handleTelegramUpdate(up).catch(function () {});
+      } catch (e) {}
     });
     return;
   }
@@ -2039,11 +2403,12 @@ server.listen(PORT, '0.0.0.0', () => {
 });
 // Telegram bot webhook auto-set
 (function(){
-  var token=process.env.TELEGRAM_BOT_TOKEN;
+  var token=(process.env.TELEGRAM_BOT_TOKEN||'').trim();
   if(!token) return;
-  var https=require('https');
-  var payload=JSON.stringify({url:'https://zamidartopup.com/api/telegram/webhook'});
-  var r=https.request({hostname:'api.telegram.org',path:'/bot'+token+'/setWebhook',method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}},function(resp){resp.resume();});
-  r.on('error',function(){}); r.end(payload);
+  fetch(TELEGRAM_API_BASE + '/bot' + token + '/setWebhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: SITE_BASE + '/api/telegram/webhook', secret_token: telegramWebhookSecret() })
+  }).catch(function () {});
 })();
 
