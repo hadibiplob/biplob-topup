@@ -188,6 +188,24 @@ header{position:sticky;top:0;z-index:40;background:#ffffff;border-bottom:1px sol
 .card p{display:flex;align-items:center;justify-content:center;gap:6px;min-height:50px;padding:8px 6px;font-size:11.5px;font-weight:700;color:#111827;text-align:center;text-transform:uppercase;letter-spacing:.2px}
 .v-badge{width:18px;height:18px;display:inline-block;vertical-align:-3px;margin-left:4px;flex-shrink:0}
 
+/* recent orders */
+.recent{margin-top:34px;padding:18px 16px 8px;border-radius:24px;background:#fff;border:1px solid var(--bd);box-shadow:0 10px 28px -14px rgba(20,40,100,.25)}
+.recent-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--bd)}
+.recent-head .ric{width:46px;height:46px;border-radius:14px;background:linear-gradient(150deg,#dbeafe,#eff6ff);display:grid;place-items:center;font-size:22px;flex-shrink:0}
+.recent-head h2{font-size:19px;font-weight:800;letter-spacing:-.4px}
+.recent-live{display:flex;align-items:center;gap:6px;color:#067647;font-size:13px;font-weight:700}
+.recent-live i{width:9px;height:9px;border-radius:50%;background:#12b76a;animation:rpulse 1.6s infinite}
+@keyframes rpulse{0%{box-shadow:0 0 0 0 rgba(18,183,106,.45)}70%{box-shadow:0 0 0 8px rgba(18,183,106,0)}100%{box-shadow:0 0 0 0 rgba(18,183,106,0)}}
+.recent-refresh{margin-left:auto;width:40px;height:40px;border-radius:50%;border:1px solid var(--bd);background:#fff;font-size:18px;color:#2563eb;cursor:pointer;flex-shrink:0}
+.recent-refresh:active{transform:scale(.94)}
+.ro-row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid var(--bd)}
+.ro-row:last-child{border-bottom:0}
+.ro-av{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:17px;flex-shrink:0}
+.ro-main{min-width:0;flex:1}
+.ro-main b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro-main span{display:block;color:var(--mu);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ro-done{display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:99px;background:#dcfae6;color:#067647;font-size:13px;font-weight:700;flex-shrink:0}
+
 /* download */
 .dl{margin-top:36px;padding:26px 18px;text-align:center;border-radius:26px;background:linear-gradient(160deg,#e8f0ff,#fff);border:1px solid var(--bd)}
 .dl h3{font-size:17px;font-weight:800;letter-spacing:.4px;margin-bottom:16px}
@@ -1012,6 +1030,15 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <a class="card" href="#pubg-uc" data-open="pubg-uc"><div class="thumb ph"><span class="pubg-thumb">PUBG<br>UC</span><img src="pubg.jpg" alt="PUBG Mobile UC" loading="lazy" decoding="async" onerror="this.style.display='none'"></div><p>PUBG Mobile UC</p></a>
     <a class="card" href="#uid-checker" data-open="uid-checker"><div class="thumb ph"><img src="uid checker.jpg" alt="UID Checker" loading="lazy" decoding="async"></div><p>UID Checker</p></a>
   </div>
+
+  <section class="recent" id="recentOrders" hidden>
+    <div class="recent-head">
+      <span class="ric">🛍️</span>
+      <div><h2>Recent Orders</h2><span class="recent-live"><i></i>Live</span></div>
+      <button class="recent-refresh" id="recentRefresh" type="button" aria-label="Refresh">↻</button>
+    </div>
+    <div id="recentList"></div>
+  </section>
 
 </main>
 
@@ -3510,5 +3537,31 @@ setInterval(fetchFreshAccountConfig, 15000);
 .pubg-thumb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:26px;font-weight:900;line-height:1.15;letter-spacing:1px;color:#fff;background:linear-gradient(150deg,#1e3a8a,#2563eb 55%,#f59e0b 130%)}
 #pubgView .stockout-badge{pointer-events:none}</style>
 <script>document.querySelectorAll('#ffView .pk,#inView .pk,#pubgView .pk[data-name="PUBG 1800 UC"],#pubgView .pk[data-name="PUBG 3850 UC"],#pubgView .pk[data-name="PUBG 8100 UC"]').forEach(function(b){var t=document.createElement('span');t.className='stockout-badge';t.textContent='Stock Out';b.appendChild(t);b.disabled=true;b.style.opacity='.6';});</script>
+<script>
+(function(){
+  var box=document.getElementById('recentOrders'), list=document.getElementById('recentList');
+  if(!box||!list) return;
+  var colors=['#0f766e','#c2410c','#7c3aed','#be185d','#b45309','#2563eb','#047857','#9333ea','#dc2626','#0891b2'];
+  function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function load(){
+    fetch('/api/recent-orders',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      var orders=(d&&d.orders)||[];
+      if(!orders.length){ box.hidden=true; list.innerHTML=''; return; }
+      list.innerHTML=orders.map(function(o,i){
+        var name=String(o.name||'Customer');
+        var initial=esc(name.charAt(0).toUpperCase()||'C');
+        return '<div class="ro-row"><span class="ro-av" style="background:'+colors[i%colors.length]+'">'+initial+'</span>'
+          +'<div class="ro-main"><b>'+esc(name)+'</b><span>'+esc(o.package)+' - ৳'+esc(o.price)+'</span></div>'
+          +'<span class="ro-done">✓ Done</span></div>';
+      }).join('');
+      box.hidden=false;
+    }).catch(function(){});
+  }
+  var btn=document.getElementById('recentRefresh');
+  if(btn) btn.addEventListener('click',load);
+  load();
+  setInterval(load,60000);
+})();
+</script>
 </body>
 </html>

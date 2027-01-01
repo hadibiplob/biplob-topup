@@ -1114,6 +1114,20 @@ async function handlePaymentApi(req, res, pathname) {
     sendJson(res, 200, { numbers: PAY_NUMBERS, note: 'Send Money করে Transaction ID দিন। যাচাইয়ের পর অনুমোদন হবে।' });
     return true;
   }
+
+  if (req.method === 'GET' && pathname === '/api/recent-orders') {
+    const l = await enqueue(function () { return loadLedger(); });
+    const done = l.orders.filter(function (o) { return o.status === 'completed' || o.status === 'delivered'; });
+    done.sort(function (a, b) { return String(b.completedAt || b.updatedAt || b.createdAt || '').localeCompare(String(a.completedAt || a.updatedAt || a.createdAt || '')); });
+    const orders = done.slice(0, 10).map(function (o) {
+      let name = String(o.userName || '').trim().split(/\s+/)[0] || '';
+      if (!name && o.email) name = String(o.email).split('@')[0].slice(0, 3) + '***';
+      if (!name) name = 'Customer';
+      return { name: name.slice(0, 30), package: String(o.packageLabel || o.packageName || '').slice(0, 60), price: Number(o.price) || 0 };
+    });
+    sendJson(res, 200, { orders: orders });
+    return true;
+  }
   const isAdminRoute = pathname.startsWith('/api/admin/payments') || pathname.startsWith('/api/admin/orders');
   if (isAdminRoute) {
     if (!isAuthed(req)) { sendJson(res, 401, { error: 'অ্যাডমিন লগইন করুন' }); return true; }
@@ -1167,7 +1181,7 @@ async function handlePaymentApi(req, res, pathname) {
           l.balances[o.userSub] = balanceOf(l, o.userSub) + o.price;
           o.refundedToWallet = true;
         }
-        o.status = st; o.updatedAt = new Date().toISOString();
+        o.status = st; o.updatedAt = new Date().toISOString(); if ((st === 'completed' || st === 'delivered') && !o.completedAt) o.completedAt = o.updatedAt;
         return { order: o, balance: balanceOf(l, o.userSub) };
       });
       if (st === 'approved') triggerDelivery(om[1]);
@@ -1224,7 +1238,7 @@ async function handlePaymentApi(req, res, pathname) {
         if (balanceOf(l, user.sub) < pkg.price) throw new Error('ওয়ালেটে যথেষ্ট ব্যালেন্স নেই');
         l.balances[user.sub] = balanceOf(l, user.sub) - pkg.price;
       } else if (trxUsed(l, trxId)) throw new Error('এই Transaction ID আগেই ব্যবহার হয়েছে');
-      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: payWith === 'wallet' ? 'wallet' : 'direct', method: method, senderNumber: sender, trxId: trxId, status: payWith === 'wallet' ? 'approved' : 'pending', createdAt: new Date().toISOString() };
+      const o = { id: newId('ord_'), userSub: user.sub, userName: user.name || '', email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: payWith === 'wallet' ? 'wallet' : 'direct', method: method, senderNumber: sender, trxId: trxId, status: payWith === 'wallet' ? 'approved' : 'pending', createdAt: new Date().toISOString() };
       l.orders.push(o);
       return { order: o, balance: balanceOf(l, user.sub), message: 'অর্ডার পেয়েছি। পেমেন্ট যাচাই করে ডেলিভারি দেওয়া হবে।' };
     });
@@ -1363,7 +1377,7 @@ async function handleRupantorApi(req, res, pathname, query) {
     if (isStockOut(pkg)) throw new Error('এই প্যাকেজ এখন Stock Out');
     if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
     const made = await mutateLedger(function (l) {
-      const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
+      const o = { id: newId('ord_'), userSub: user.sub, userName: user.name || '', email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
       const p = { id: newId('pay_'), userSub: user.sub, email: user.email || '', method: 'rupantorpay', amount: pkg.price, senderNumber: '', trxId: '', status: 'pending', orderId: o.id, purpose: 'order', createdAt: new Date().toISOString() };
       o.paymentId = p.id;
       l.orders.push(o); l.payments.push(p);
