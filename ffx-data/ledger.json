@@ -209,7 +209,8 @@
       "orderId": "ord_mydfjn33adc96e3f",
       "purpose": "order",
       "createdAt": "2027-01-01T20:13:00.448Z",
-      "telegramChatId": 8783592616
+      "telegramChatId": 8783592616,
+      "paymentUrl": "https://payment.rupantorpay.com/api/execute/c860a454f6a9a6e03326fad3f32766ca"
     }
   ],
   "orders": [
@@ -321,7 +322,8 @@
       "source": "telegram",
       "telegramChatId": 8783592616,
       "telegramName": "Biplob",
-      "paymentId": "pay_mydfjn340bce7424"
+      "paymentId": "pay_mydfjn340bce7424",
+      "paymentUrl": "https://payment.rupantorpay.com/api/execute/c860a454f6a9a6e03326fad3f32766ca"
     }
   ],
   "balances": {
