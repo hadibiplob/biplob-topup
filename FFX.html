@@ -1006,6 +1006,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <a class="card" href="#indonesia-server" data-open="indonesia-server"><div class="thumb ph"><img src="INDONESIA SERVER.jpg" alt="Indonesia Server" loading="lazy" decoding="async"></div><p>Indonesia Server</p></a>
   </div>
 
+  <div class="sec"><h2><em>PUBG TOPUP</em></h2></div>
+  <div class="grid">
+    <a class="card" href="#pubg-uc" data-open="pubg-uc"><div class="thumb ph"><span class="pubg-thumb">PUBG<br>UC</span><img src="PUBG UC.jpg" alt="PUBG Mobile UC" loading="lazy" decoding="async" onerror="this.style.display='none'"></div><p>PUBG Mobile UC</p></a>
+  </div>
+
   <div class="sec"><h2><em>UID CHECKER</em></h2></div>
   <div class="grid">
     <a class="card" href="#uid-checker" data-open="uid-checker"><div class="thumb ph"><img src="uid checker.jpg" alt="UID Checker" loading="lazy" decoding="async"></div><p>UID Checker</p></a>
@@ -1440,6 +1445,71 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 </main>
 
 <!-- MY ORDERS PAGE -->
+<!-- PUBG MOBILE UC PAGE -->
+<main class="wrap" id="pubgView" hidden>
+  <button class="pv-back" type="button" id="pubgBack"><svg class="i"><use href="#arr"/></svg>Back</button>
+
+  <section class="pv-hero">
+    <div class="pv-img"><div class="thumb ph"><span class="pubg-thumb">PUBG<br>UC</span><img src="PUBG UC.jpg" alt="PUBG Mobile UC" onerror="this.style.display='none'"></div></div>
+    <div class="pv-info">
+      <h1>PUBG MOBILE UC</h1>
+      <span class="pv-pill"><svg viewBox="0 0 24 24"><use href="#bolt"/></svg>অটো ডেলিভারি</span>
+    </div>
+  </section>
+
+  <section class="pv-box">
+    <div class="pv-head"><span class="n">1</span><h2>Select Recharge</h2></div>
+    <div class="pv-body">
+      <div class="pk-grid" id="pubgPkGrid">
+        <button type="button" class="pk" data-name="PUBG 60 UC" data-price="124"><span>60 UC</span><b>BDT 124</b></button>
+        <button type="button" class="pk" data-name="PUBG 325 UC" data-price="620"><span>325 UC</span><b>BDT 620</b></button>
+        <button type="button" class="pk" data-name="PUBG 660 UC" data-price="1240"><span>660 UC</span><b>BDT 1240</b></button>
+        <button type="button" class="pk" data-name="PUBG 1800 UC" data-price="3100"><span>1800 UC</span><b>BDT 3100</b></button>
+        <button type="button" class="pk" data-name="PUBG 3850 UC" data-price="6180"><span>3850 UC</span><b>BDT 6180</b></button>
+        <button type="button" class="pk" data-name="PUBG 8100 UC" data-price="12490"><span>8100 UC</span><b>BDT 12490</b></button>
+      </div>
+    </div>
+  </section>
+
+  <section class="pv-box">
+    <div class="pv-head"><span class="n">2</span><h2>Account Info</h2></div>
+    <div class="pv-body">
+      <label class="lbl" for="pubgInp">PUBG Player ID বসান</label>
+      <input class="inp" id="pubgInp" type="text" inputmode="numeric" autocomplete="off" placeholder="PUBG Player ID বসান">
+      <button class="btn" type="button" id="pubgChk">আইডি ঠিক আছে কিনা দেখুন</button>
+      <div class="pname" id="pubgPname"></div>
+    </div>
+  </section>
+
+  <section class="pv-box">
+    <div class="pv-head"><span class="n">3</span><h2>Payment</h2></div>
+    <div class="pv-body">
+      <div class="bal" id="pubgBalRow" style="display:none">
+        <svg class="i"><use href="#info"/></svg>
+        <span>আপনার অ্যাকাউন্ট ব্যালেন্স <b>৳ <em id="pubgBal">0.00</em></b></span>
+        <button type="button" class="rf" id="pubgRf" aria-label="Refresh"><svg class="i"><use href="#refresh"/></svg></button>
+      </div>
+      <p class="hint need"><svg class="i"><use href="#info"/></svg><span>প্রোডাক্ট কিনতে আপনার প্রয়োজন <b id="pubgNeed">0</b> ৳ ।</span></p>
+      <p class="hint warnx" id="pubgLoginWarn"><svg class="i"><use href="#info"/></svg><span>Please Login To Purchase</span></p>
+      <a class="btn login" id="pubgBuy" href="#">Login</a>
+    </div>
+  </section>
+
+  <section class="pv-box rules">
+    <div class="pv-head rh"><svg class="i"><use href="#doc"/></svg><h2>Rules &amp; Conditions</h2></div>
+    <div class="pv-body">
+      <ul class="rl">
+        <li>শুধু PUBG Mobile Global ভার্সনে UC যাবে। সঠিক Player ID দিয়ে অর্ডার করুন।</li>
+        <li>ভুল আইডিতে UC চলে গেলে ফেরত আনা যায় না, কর্তৃপক্ষ দায়ী থাকবে না।</li>
+        <li>পাসওয়ার্ড লাগবে না, শুধু Player ID দিলেই হবে।</li>
+        <li>ডেলিভারি হতে সাধারণত কয়েক মিনিট সময় লাগতে পারে।</li>
+        <li>একবার অর্ডার সাবমিট করার পর বাতিল বা রিফান্ড করা হয় না।</li>
+        <li>যেকোনো সমস্যায় অর্ডারের স্ক্রিনশট সহ টেলিগ্রামে যোগাযোগ করুন।</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
 <main class="wrap" id="orView" hidden>
   <div class="or-top">
     <button class="or-menu" type="button" id="orMenu" aria-label="Menu"><svg class="i"><use href="#a-list"/></svg></button>
@@ -2262,8 +2332,8 @@ setInterval(fetchFreshAccountConfig, 15000);
   var toastEl=document.getElementById('toast'), tt;
   function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toastEl.classList.remove('show')},2400)}
   function route(){
-    var onFF=location.hash==='#ff-likes', onUid=location.hash==='#uid-topup', onWm=location.hash==='#weekly-monthly', onWl=location.hash==='#weekly-lite', onLu=location.hash==='#level-up-pass', onIn=location.hash==='#indonesia-server', onOr=location.hash==='#my-orders', onCd=location.hash==='#my-codes', onAc=location.hash==='#account', onTr=location.hash==='#my-transaction', onCt=location.hash==='#contact-us', onUc=location.hash==='#uid-checker', onLg=location.hash==='#login', onAm=location.hash==='#add-money';
-    home.hidden=onFF||onUid||onWm||onWl||onLu||onIn||onOr||onCd||onAc||onTr||onCt||onUc||onLg||onAm; foot.hidden=onFF||onUid||onWm||onWl||onLu||onIn||onOr||onCd||onAc||onTr||onCt||onUc||onLg||onAm;
+    var onFF=location.hash==='#ff-likes', onUid=location.hash==='#uid-topup', onWm=location.hash==='#weekly-monthly', onWl=location.hash==='#weekly-lite', onLu=location.hash==='#level-up-pass', onIn=location.hash==='#indonesia-server', onPubg=location.hash==='#pubg-uc', onOr=location.hash==='#my-orders', onCd=location.hash==='#my-codes', onAc=location.hash==='#account', onTr=location.hash==='#my-transaction', onCt=location.hash==='#contact-us', onUc=location.hash==='#uid-checker', onLg=location.hash==='#login', onAm=location.hash==='#add-money';
+    home.hidden=onFF||onUid||onWm||onWl||onLu||onIn||onPubg||onOr||onCd||onAc||onTr||onCt||onUc||onLg||onAm; foot.hidden=onFF||onUid||onWm||onWl||onLu||onIn||onPubg||onOr||onCd||onAc||onTr||onCt||onUc||onLg||onAm;
     var tv=document.getElementById('trView'); if(tv) tv.hidden=!onTr;
     var lgv=document.getElementById('lgView'); if(lgv) lgv.hidden=!onLg;
     var amv=document.getElementById('amView'); if(amv) amv.hidden=!onAm;
@@ -2277,6 +2347,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     var lv=document.getElementById('wlView'); if(lv) lv.hidden=!onWl;
     var uv2=document.getElementById('luView'); if(uv2) uv2.hidden=!onLu;
     var uv3=document.getElementById('inView'); if(uv3) uv3.hidden=!onIn;
+    var pv=document.getElementById('pubgView'); if(pv) pv.hidden=!onPubg;
     window.scrollTo(0,0);
   }
   document.querySelectorAll('[data-open="ff-likes"]').forEach(function(a){
@@ -2743,6 +2814,67 @@ setInterval(fetchFreshAccountConfig, 15000);
 </script>
 <script>
 // ==========================================
+// 9B. PUBG MOBILE UC PRODUCT VIEW
+// ==========================================
+(function(){
+  var isLoggedIn=true;
+  var LOGIN_URL='#login';
+  var BALANCE=0;
+  var sel={name:'',price:0,pay:'Wallet Pay'};
+  var toastEl=document.getElementById('toast'), tt;
+  function toast(m){toastEl.textContent=m;toastEl.classList.add('show');clearTimeout(tt);tt=setTimeout(function(){toastEl.classList.remove('show')},2400)}
+  document.querySelectorAll('[data-open="pubg-uc"]').forEach(function(a){
+    a.addEventListener('click',function(e){e.preventDefault();location.hash='pubg-uc';});
+  });
+  document.getElementById('pubgBack').onclick=function(){ if(history.length>1&&location.hash==='#pubg-uc'){history.back();}else{location.hash='';} };
+  var buy=document.getElementById('pubgBuy'), warn=document.getElementById('pubgLoginWarn');
+  var balRow=document.getElementById('pubgBalRow'), rf=document.getElementById('pubgRf');
+  function upd(){
+    document.getElementById('pubgNeed').textContent=sel.price;
+    document.getElementById('pubgBal').textContent=BALANCE.toFixed(2);
+    if(isLoggedIn){warn.style.display='none';balRow.style.display='flex';buy.textContent='অর্ডার করুন';buy.href='#';}
+    else{warn.style.display='flex';balRow.style.display='none';buy.textContent='Login';buy.href=LOGIN_URL;}
+  }
+  rf.onclick=function(){ rf.classList.remove('spin'); void rf.offsetWidth; rf.classList.add('spin'); upd(); };
+  var pkGrid=document.getElementById('pubgPkGrid');
+  function pickPk(e){
+    var b=e.target.closest ? e.target.closest('.pk') : null;
+    if(!b || !pkGrid.contains(b) || b.disabled) return;
+    pkGrid.querySelectorAll('.pk').forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on'); sel.name=b.dataset.name; sel.price=+b.dataset.price; upd();
+  }
+  pkGrid.addEventListener('click',pickPk);
+  (function(){
+    var sx=0, sy=0, down=false;
+    pkGrid.addEventListener('pointerdown',function(e){ down=true; sx=e.clientX; sy=e.clientY; });
+    pkGrid.addEventListener('pointercancel',function(){ down=false; });
+    pkGrid.addEventListener('pointerup',function(e){
+      if(!down) return; down=false;
+      if(Math.abs(e.clientX-sx)>10 || Math.abs(e.clientY-sy)>10) return;
+      pickPk(e);
+    });
+  })();
+  var inp=document.getElementById('pubgInp'), pn=document.getElementById('pubgPname');
+  inp.addEventListener('input',function(){this.value=this.value.replace(/\D/g,'');pn.className='pname';});
+  document.getElementById('pubgChk').onclick=function(){
+    var uid=inp.value.trim();
+    if(uid.length<6){pn.className='pname err';pn.innerHTML='<svg class="i"><use href="#warn"/></svg>সঠিক Player ID দিন';return;}
+    pn.className='pname ok';
+    pn.innerHTML='<svg class="i"><use href="#chk"/></svg>Player ID: '+uid+' — গেমে মিলিয়ে নিন';
+  };
+  buy.addEventListener('click',function(e){
+    if(!isLoggedIn){ if(LOGIN_URL==='#')e.preventDefault(); return; }
+    e.preventDefault();
+    var uid=inp.value.trim();
+    if(!sel.name){toast('আগে একটি প্যাকেজ সিলেক্ট করুন');return;}
+    if(uid.length<6){toast('সঠিক Player ID দিন');inp.focus();return;}
+    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা)');
+  });
+  upd();
+})();
+</script>
+<script>
+// ==========================================
 // 10. MY ORDERS PAGE
 // ==========================================
 (function(){
@@ -2802,7 +2934,7 @@ setInterval(fetchFreshAccountConfig, 15000);
     if(on){ closePanel(); }
     if(navOrders) navOrders.classList.toggle('on',on);
     if(on){ if(navHome) navHome.classList.remove('on'); if(navAcc) navAcc.classList.remove('on'); }
-    else if(navHome && !panel.classList.contains('show') && !/^#(ff-likes|uid-topup|weekly-monthly|weekly-lite|level-up-pass|indonesia-server|my-codes|my-transaction|contact-us|uid-checker)$/.test(location.hash)) navHome.classList.add('on');
+    else if(navHome && !panel.classList.contains('show') && !/^#(ff-likes|uid-topup|weekly-monthly|weekly-lite|level-up-pass|indonesia-server|pubg-uc|my-codes|my-transaction|contact-us|uid-checker)$/.test(location.hash)) navHome.classList.add('on');
   }
   function go(e){ e.preventDefault(); e.stopImmediatePropagation(); location.hash='my-orders'; sync(); }
   if(navOrders) navOrders.addEventListener('click',go);
@@ -3267,7 +3399,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   function toast2(m){ var t=el('toast'); if(t){t.textContent=m;t.classList.add('show');clearTimeout(toast2.t);toast2.t=setTimeout(function(){t.classList.remove('show')},3600);} }
   function api(path){ return fetch(path).then(function(r){return r.json().then(function(d){ if(!r.ok) throw new Error(d.error||''); return d; });}); }
   // Direct package purchase via RupantorPay: pay exact package price now.
-  var BUYMAP={buyBtn:['ff','pkGrid','uid'],uidBuy:['uid','uidPkGrid','uidInp'],wmBuy:['wm','wmPkGrid','wmInp'],wlBuy:['wl','wlPkGrid','wlInp'],luBuy:['lu','luPkGrid','luInp'],inBuy:['in','inPkGrid','inInp']};
+  var BUYMAP={buyBtn:['ff','pkGrid','uid'],uidBuy:['uid','uidPkGrid','uidInp'],wmBuy:['wm','wmPkGrid','wmInp'],wlBuy:['wl','wlPkGrid','wlInp'],luBuy:['lu','luPkGrid','luInp'],inBuy:['in','inPkGrid','inInp'],pubgBuy:['pubg','pubgPkGrid','pubgInp']};
   // Step 3 payment option cards: Wallet Pay / Instant Pay (default Instant)
   Object.keys(BUYMAP).forEach(function(id){ var b=el(id); if(!b||el(id+'Po')) return;
     var wrap=document.createElement('div'); wrap.className='po-grid'; wrap.id=id+'Po';
@@ -3312,8 +3444,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     },true); });
   document.querySelectorAll('.hint.warnx').forEach(function(x){ x.style.display='none'; });
   function paintBalance(v){ var w=document.querySelector('.wallet'); if(w&&w.lastChild) w.lastChild.textContent=v+'৳'; if(el('amBal')) el('amBal').textContent=v; if(el('acBal')) el('acBal').textContent=v;
-    ['uidBal','wmBal','wlBal','luBal','inBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); }); document.querySelectorAll('.poBal').forEach(function(x){ x.textContent=Number(v||0).toFixed(2); });
-    ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
+    ['uidBal','wmBal','wlBal','luBal','inBal','pubgBal'].forEach(function(id){ if(el(id)) el(id).textContent=Number(v||0).toFixed(2); }); document.querySelectorAll('.poBal').forEach(function(x){ x.textContent=Number(v||0).toFixed(2); });
+    ['uidBalRow','wmBalRow','wlBalRow','luBalRow','inBalRow','pubgBalRow'].forEach(function(id){ if(el(id)) el(id).style.display='flex'; }); }
   function refreshBalance(){ api('/api/wallet').then(function(d){ paintBalance(d.balance); }).catch(function(){}); }
   refreshBalance();
   api('/api/orders').then(function(d){ if(typeof window.renderOrders==='function'){ window.renderOrders((d.orders||[]).map(function(o){ return {id:o.id||'',status:o.status||'',date:o.createdAt||o.date||'',updated:o.updatedAt||o.createdAt||'',package:o.packageName||o.package||'',price:o.price||0,playerId:o.uid||o.playerId||''}; })); } }).catch(function(){});
@@ -3368,7 +3500,18 @@ setInterval(fetchFreshAccountConfig, 15000);
   });
 })();
 </script>
-<style>.pk{position:relative}.stockout-badge{position:absolute;top:4px;right:4px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;z-index:2}</style>
-<script>document.querySelectorAll('#ffView .pk,#inView .pk').forEach(function(b){var t=document.createElement('span');t.className='stockout-badge';t.textContent='Stock Out';b.appendChild(t);b.disabled=true;b.style.opacity='.6';});</script>
+<style>.pk{position:relative}.stockout-badge{position:absolute;top:4px;right:4px;background:#dc2626;color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:6px;z-index:2}
+#pubgView{padding-left:10px;padding-right:10px;padding-bottom:120px}
+#pubgView .pk{min-height:64px;padding:8px 6px;gap:3px;justify-content:center;border-radius:12px;border-width:1.5px;box-shadow:0 2px 6px -4px rgba(20,40,90,.25)}
+#pubgView .pk span{font-size:14.5px;font-weight:700;line-height:1.3;color:#0f1f4d;letter-spacing:-.1px}
+#pubgView .pk b{font-size:13px;font-weight:700;line-height:1.3;color:var(--v)}
+#pubgView .pk.on{background:linear-gradient(160deg,#eff5ff,#fff);box-shadow:0 0 0 3px rgba(37,99,235,.15),0 8px 16px -10px rgba(37,99,235,.7)}
+#pubgView .pk.on:after{top:-7px;right:-5px}
+#pubgView .pk span,#pubgView .pk b{pointer-events:none}
+#pubgView .pk:active{transform:none;background:#eff5ff}
+#pubgView .pk{-webkit-appearance:none;appearance:none;font-family:inherit}
+.pubg-thumb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:26px;font-weight:900;line-height:1.15;letter-spacing:1px;color:#fff;background:linear-gradient(150deg,#1e3a8a,#2563eb 55%,#f59e0b 130%)}
+#pubgView .stockout-badge{pointer-events:none}</style>
+<script>document.querySelectorAll('#ffView .pk,#inView .pk,#pubgView .pk[data-name="PUBG 1800 UC"],#pubgView .pk[data-name="PUBG 3850 UC"],#pubgView .pk[data-name="PUBG 8100 UC"]').forEach(function(b){var t=document.createElement('span');t.className='stockout-badge';t.textContent='Stock Out';b.appendChild(t);b.disabled=true;b.style.opacity='.6';});</script>
 </body>
 </html>

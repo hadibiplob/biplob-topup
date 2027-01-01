@@ -59,6 +59,7 @@ const PRODUCTS = [
   { key: 'wl',  view: 'wlView',  hash: 'weekly-lite',      grid: 'wlPkGrid',  img: 'wl' },
   { key: 'lu',  view: 'luView',  hash: 'level-up-pass',    grid: 'luPkGrid',  img: 'lu' },
   { key: 'in',  view: 'inView',  hash: 'indonesia-server', grid: 'inPkGrid',  img: 'in' },
+  { key: 'pubg', view: 'pubgView', hash: 'pubg-uc',        grid: 'pubgPkGrid', img: 'pubg' },
   { key: 'uc',  view: 'ucView',  hash: 'uid-checker',      grid: null,        img: 'uc' }
 ];
 
@@ -70,6 +71,7 @@ const IMAGES = {
   wl:       { file: 'WEEKLY LITE.jpg',        prefix: 'img-wl' },
   lu:       { file: 'LEVEL UP PASS.jpg',      prefix: 'img-lu' },
   in:       { file: 'INDONESIA SERVER.jpg',   prefix: 'img-in' },
+  pubg:     { file: 'PUBG UC.jpg',            prefix: 'img-pubg' },
   uc:       { file: 'uid checker.jpg',        prefix: 'img-uc' },
   pop:      { file: 'Notification.jpg',       prefix: 'img-pop' }
 };
@@ -803,6 +805,9 @@ function publicPayment(p) { return p; }
 const ARORA_API_KEY = (process.env.ARORA_API_KEY || '').trim();
 const ARORA_API_BASE = (process.env.ARORA_API_BASE || 'https://reseller.arorashop.com/api/v1').replace(/\/$/, '');
 const ARORA_PRODUCT_ID = String(process.env.ARORA_PRODUCT_ID || '9');
+// PUBG product id on Arora is not known yet: leave env empty and the server
+// finds "PUBG Mobile (Auto)" by searching the product list at delivery time.
+const ARORA_PUBG_PRODUCT_ID = String(process.env.ARORA_PUBG_PRODUCT_ID || '');
 // Canonical BDT sell prices. These win over any old admin-saved package prices.
 const SELL_PRICES = {
   '25 Diamond': 22, '50 Diamond': 36, '115 Diamond': 76, '240 Diamond': 155,
@@ -814,10 +819,14 @@ const SELL_PRICES = {
   'Level Up Package - Level 6': 45, 'Level Up Package - Level 10': 78,
   'Level Up Package - Level 15': 78, 'Level Up Package - Level 20': 78,
   'Level Up Package - Level 25': 78, 'Level Up Package - Level 30': 110,
-  'Full Level Up (1270 Diamond)': 467
+  'Full Level Up (1270 Diamond)': 467,
+  // PUBG Mobile UC (sell prices agreed 2027-01-01, hisab.md)
+  'PUBG 60 UC': 124, 'PUBG 325 UC': 620, 'PUBG 660 UC': 1240,
+  'PUBG 1800 UC': 3100, 'PUBG 3850 UC': 6180, 'PUBG 8100 UC': 12490
 };
 // Site package -> Arora packs to order. usd = expected unit price (price-rise guard).
-function aroraPack(name, usd, qty) { return { aroraName: name, usd: usd, quantity: qty || 1 }; }
+function aroraPack(name, usd, qty, productId) { return { aroraName: name, usd: usd, quantity: qty || 1, productId: productId || '' }; }
+function pubgPack(name, usd) { return aroraPack(name, usd, 1, ARORA_PUBG_PRODUCT_ID || 'pubg-auto'); }
 const ARORA_MAP = {
   '25 Diamond': [aroraPack('25 Diamonds', 0.1576)],
   '50 Diamond': [aroraPack('50 Diamonds', 0.2710)],
@@ -852,9 +861,22 @@ const ARORA_MAP = {
     aroraPack('Level Up 6', 0.3194), aroraPack('Level Up 10', 0.5667),
     aroraPack('Level Up 15', 0.5667), aroraPack('Level Up 20', 0.5667),
     aroraPack('Level Up 25', 0.5667), aroraPack('Level Up 30', 0.8036)
-  ]
+  ],
+  // PUBG Mobile UC: Arora buy prices USD checked 2027-01-01 (hisab.md).
+  // Only Player ID is needed for delivery (PUBG Mobile Global).
+  'PUBG 60 UC': [pubgPack('60 UC', 0.9073)],
+  'PUBG 325 UC': [pubgPack('325 UC', 4.5525)],
+  'PUBG 660 UC': [pubgPack('660 UC', 9.0948)],
+  'PUBG 1800 UC': [pubgPack('1800 UC', 22.7214)],
+  'PUBG 3850 UC': [pubgPack('3850 UC', 45.2428)],
+  'PUBG 8100 UC': [pubgPack('8100 UC', 91.3349)]
 };
 const STOCK_OUT_KEYS = ['ff', 'in']; // FF Likes + Indonesia: visible, Stock Out, not orderable
+// PUBG big packs: listed + visible with Stock Out, not orderable (low capital).
+const STOCK_OUT_PACKAGES = new Set(['PUBG 1800 UC', 'PUBG 3850 UC', 'PUBG 8100 UC']);
+function isStockOut(pkg) {
+  return STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || STOCK_OUT_PACKAGES.has(pkg.name) || !ARORA_MAP[pkg.name];
+}
 
 async function aroraFetch(method, pathname, body) {
   let r;
@@ -871,22 +893,63 @@ async function aroraFetch(method, pathname, body) {
   return { ok: r.ok, status: r.status, data: data || {} };
 }
 function normPackName(s) {
-  return String(s || '').toLowerCase().replace(/free fire bd cheap/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(s || '').toLowerCase().replace(/free fire bd cheap/g, '').replace(/pubg mobile/g, '').replace(/\bpubg\b/g, '').replace(/\bauto\b/g, '').replace(/\bglobal\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
-let aroraPackCache = { at: 0, map: null };
-async function aroraPackageIds() {
-  if (aroraPackCache.map && Date.now() - aroraPackCache.at < 15 * 60 * 1000) return aroraPackCache.map;
-  const r = await aroraFetch('GET', '/products/' + encodeURIComponent(ARORA_PRODUCT_ID));
+let aroraPackCache = {}; // productId -> {at, map}
+let aroraPubgProductCache = { at: 0, id: '' };
+// Find the PUBG Mobile (Auto) product id by searching Arora's product list.
+// Only Player ID delivery packs are wanted, so prefer a name with "auto".
+async function aroraPubgProductId() {
+  if (ARORA_PUBG_PRODUCT_ID) return ARORA_PUBG_PRODUCT_ID;
+  if (aroraPubgProductCache.id && Date.now() - aroraPubgProductCache.at < 60 * 60 * 1000) return aroraPubgProductCache.id;
+  let best = null, bestScore = -1;
+  for (let page = 1; page <= 40; page++) {
+    const r = await aroraFetch('GET', '/products?page=' + page + '&type=topup');
+    if (!r.ok) { const e = new Error('Arora পণ্যের তালিকা পাওয়া যায়নি (' + r.status + ')'); e.code = 'products_' + r.status; throw e; }
+    const list = (r.data && (r.data.products || r.data.data)) || [];
+    list.forEach(function (p) {
+      const name = String((p && p.name) || '').toLowerCase();
+      if (name.indexOf('pubg') === -1) return;
+      let score = 0;
+      if (name.indexOf('auto') !== -1) score += 4;
+      if (name.indexOf('uc') !== -1) score += 2;
+      if (name.indexOf('global') !== -1) score += 1;
+      if (name.indexOf('pin') !== -1 || name.indexOf('code') !== -1 || name.indexOf('gift') !== -1) score -= 5;
+      if (score > bestScore) { bestScore = score; best = p; }
+    });
+    if (!r.data.has_more) break;
+  }
+  if (!best || best.id === undefined) { const e = new Error('Arora-তে PUBG পণ্য পাওয়া যায়নি'); e.code = 'pubg_not_found'; throw e; }
+  aroraPubgProductCache = { at: Date.now(), id: String(best.id) };
+  return aroraPubgProductCache.id;
+}
+async function aroraPackageIds(productId) {
+  let pid = String(productId || ARORA_PRODUCT_ID);
+  if (pid === 'pubg-auto') pid = await aroraPubgProductId();
+  const hit = aroraPackCache[pid];
+  if (hit && hit.map && Date.now() - hit.at < 15 * 60 * 1000) return hit.map;
+  const r = await aroraFetch('GET', '/products/' + encodeURIComponent(pid));
   if (!r.ok) { const e = new Error('Arora প্যাকেজ তালিকা পাওয়া যায়নি (' + r.status + ')'); e.code = 'products_' + r.status; throw e; }
   const prod = (r.data && (r.data.product || r.data.data)) || r.data || {};
   const packs = prod.packages || r.data.packages || [];
   const map = {};
   packs.forEach(function (p) {
-    if (p && p.id !== undefined && p.name) map[normPackName(p.name)] = { id: p.id, price: Number(p.price), inStock: p.in_stock !== false };
+    if (p && p.id !== undefined && p.name) map[normPackName(p.name)] = { id: p.id, name: p.name, price: Number(p.price), inStock: p.in_stock !== false };
   });
   if (!Object.keys(map).length) { const e = new Error('Arora প্যাকেজ তালিকা খালি এসেছে'); e.code = 'products_empty'; throw e; }
-  aroraPackCache = { at: Date.now(), map: map };
+  aroraPackCache[pid] = { at: Date.now(), map: map };
   return map;
+}
+function findAroraPack(packIds, aroraName) {
+  const want = normPackName(aroraName);
+  if (packIds[want]) return packIds[want];
+  // Fallback: same leading number + unit (e.g. "60 UC" vs "60 UC (Global)").
+  const m = want.match(/^(\d+)\s*(uc|diamonds?|weekly|monthly)?/);
+  if (!m) return null;
+  const keys = Object.keys(packIds).filter(function (k) {
+    return k.split(' ')[0] === m[1] && (!m[2] || k.indexOf(m[2].replace(/s$/, '')) !== -1);
+  });
+  return keys.length === 1 ? packIds[keys[0]] : null;
 }
 function aroraOrderStatus(data) {
   const o = (data && (data.order || data.data)) || data || {};
@@ -911,6 +974,13 @@ async function deliverOrder(orderId) {
     const o0 = l0.orders.find(function (x) { return x.id === orderId; });
     if (!o0 || o0.status !== 'approved') return { skipped: true };
     const items = ARORA_MAP[o0.packageName];
+    if (STOCK_OUT_PACKAGES.has(o0.packageName)) {
+      await mutateLedger(function (l) {
+        const o = l.orders.find(function (x) { return x.id === orderId; });
+        if (o && o.status === 'approved') { o.deliveryStatus = 'manual'; o.deliveryError = 'এই প্যাকেজ Stock Out — নিজে দেখে সিদ্ধান্ত নিন'; o.updatedAt = new Date().toISOString(); }
+      });
+      return { manual: true };
+    }
     if (!items) {
       await mutateLedger(function (l) {
         const o = l.orders.find(function (x) { return x.id === orderId; });
@@ -939,17 +1009,13 @@ async function deliverOrder(orderId) {
     });
     if (!claim) return { skipped: true };
 
-    let packIds;
-    try { packIds = await aroraPackageIds(); }
-    catch (e) {
-      await markDelivery(orderId, 'waiting', e.message);
-      return { waiting: e.code || 'products' };
-    }
-
     let allDone = true, failMsg = '', waitMsg = '';
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
-      const found = packIds[normPackName(it.aroraName)];
+      let packIds;
+      try { packIds = await aroraPackageIds(it.productId); }
+      catch (e) { allDone = false; waitMsg = e.message; continue; }
+      const found = findAroraPack(packIds, it.aroraName);
       if (!found) { allDone = false; failMsg = 'Arora-তে প্যাকেজ পাওয়া যায়নি: ' + it.aroraName; continue; }
       if (!found.inStock) { allDone = false; waitMsg = 'Arora-তে স্টক নেই: ' + it.aroraName; continue; }
       const reference = (orderId + '-' + i + '-' + claim.gens[i]).slice(0, 64);
@@ -1148,7 +1214,7 @@ async function handlePaymentApi(req, res, pathname) {
     if (!/^\d{5,15}$/.test(uid)) throw new Error('Free Fire UID ঠিক নেই');
     const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
     if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি');
-    if (STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || !ARORA_MAP[pkg.name]) throw new Error('এই প্যাকেজ এখন Stock Out');
+    if (isStockOut(pkg)) throw new Error('এই প্যাকেজ এখন Stock Out');
     const payWith = String(body.payWith || 'direct');
     let method = null, sender = null, trxId = null;
     if (payWith !== 'wallet') {
@@ -1295,7 +1361,7 @@ async function handleRupantorApi(req, res, pathname, query) {
     if (!/^\d{5,15}$/.test(uid)) throw new Error('সঠিক প্লেয়ার আইডি দিন');
     const pkg = findPackage(String(body.productKey || ''), String(body.packageName || ''));
     if (!pkg || !(pkg.price > 0)) throw new Error('প্যাকেজ পাওয়া যায়নি, আবার সিলেক্ট করুন');
-    if (STOCK_OUT_KEYS.indexOf(pkg.productKey) !== -1 || !ARORA_MAP[pkg.name]) throw new Error('এই প্যাকেজ এখন Stock Out');
+    if (isStockOut(pkg)) throw new Error('এই প্যাকেজ এখন Stock Out');
     if (!RUPANTOR_API_KEY) { sendJson(res, 503, { error: 'পেমেন্ট সিস্টেম এখনও সেট করা হয়নি' }); return true; }
     const made = await mutateLedger(function (l) {
       const o = { id: newId('ord_'), userSub: user.sub, email: user.email || '', productKey: pkg.productKey, packageName: pkg.name, packageLabel: pkg.label, price: pkg.price, uid: uid, payWith: 'rupantorpay', method: 'rupantorpay', senderNumber: '', trxId: '', status: 'pending', createdAt: new Date().toISOString() };
@@ -1781,7 +1847,7 @@ function handle(req, res) {
         const text=(msg.text||'').trim();
         const token=process.env.TELEGRAM_BOT_TOKEN;
         if(!chatId||!token) return;
-        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
+        const prices='💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nঅর্ডার করতে ওয়েবসাইটে যান 👇';
         let reply=prices;
         if(text==='/start') reply='আসসালামু আলাইকুম! Zamidar TopUp-এ স্বাগতম 💎\n\n'+prices;
         const payload=JSON.stringify({chat_id:chatId,text:reply,reply_markup:{inline_keyboard:[[{text:'🛒 ওয়েবসাইটে অর্ডার করুন',url:'https://zamidartopup.com'}],[{text:'📱 অ্যাপ ডাউনলোড',url:'https://zamidartopup.com/ZamidarTopUp.apk'}],[{text:'💬 সাপোর্ট',url:'https://t.me/aloktopup2'}]]}});
