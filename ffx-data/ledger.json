@@ -224,7 +224,8 @@
       "orderId": "ord_mye5k7l8f04c73e8",
       "purpose": "order",
       "createdAt": "2027-01-02T08:21:17.036Z",
-      "telegramChatId": 9151631138
+      "telegramChatId": 9151631138,
+      "paymentUrl": "https://payment.rupantorpay.com/api/execute/ce90f8e5867098dc3bc1ea44577dba15"
     }
   ],
   "orders": [
@@ -358,7 +359,8 @@
       "source": "telegram",
       "telegramChatId": 9151631138,
       "telegramName": "শুকুর আলী ইসলাম",
-      "paymentId": "pay_mye5k7l89da55912"
+      "paymentId": "pay_mye5k7l89da55912",
+      "paymentUrl": "https://payment.rupantorpay.com/api/execute/ce90f8e5867098dc3bc1ea44577dba15"
     }
   ],
   "balances": {
