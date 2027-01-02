@@ -844,12 +844,12 @@ const ARORA_PRODUCT_ID = String(process.env.ARORA_PRODUCT_ID || '9');
 const ARORA_PUBG_PRODUCT_ID = String(process.env.ARORA_PUBG_PRODUCT_ID || '');
 // Canonical BDT sell prices. These win over any old admin-saved package prices.
 const SELL_PRICES = {
-  '25 Diamond': 22, '50 Diamond': 36, '115 Diamond': 76, '240 Diamond': 155,
-  '355 Diamond': 230, '480 Diamond': 306, '610 Diamond': 395, '850 Diamond': 540,
-  '1240 Diamond': 790, '2530 Diamond': 1535, '5060 Diamond': 3070, '10120 Diamond': 6140,
-  'WEEKLY': 152, '2X WEEKLY': 304, '3X WEEKLY': 456,
-  'MONTHLY': 765, '2X MONTHLY': 1530, '1X WEEKLY+1X MONTHLY': 917, '3X WEEKLY+1X MONTHLY': 1221,
-  '1X Weekly Lite': 42, '2X Weekly Lite': 84, '3X Weekly Lite': 126, '5X Weekly Lite': 210,
+  '25 Diamond': 22, '50 Diamond': 40, '115 Diamond': 79, '240 Diamond': 158,
+  '355 Diamond': 237, '480 Diamond': 315, '610 Diamond': 400, '850 Diamond': 555,
+  '1240 Diamond': 800, '2530 Diamond': 1590, '5060 Diamond': 3180, '10120 Diamond': 6360,
+  'WEEKLY': 158, '2X WEEKLY': 316, '3X WEEKLY': 474,
+  'MONTHLY': 790, '2X MONTHLY': 1580, '1X WEEKLY+1X MONTHLY': 948, '3X WEEKLY+1X MONTHLY': 1264,
+  '1X Weekly Lite': 45, '2X Weekly Lite': 90, '3X Weekly Lite': 135, '5X Weekly Lite': 225,
   'Level Up Package - Level 6': 45, 'Level Up Package - Level 10': 78,
   'Level Up Package - Level 15': 78, 'Level Up Package - Level 20': 78,
   'Level Up Package - Level 25': 78, 'Level Up Package - Level 30': 110,
@@ -978,7 +978,7 @@ function tgHomeKeyboard() {
     [{ text: '💬 সাপোর্ট', url: 'https://t.me/aloktopup2' }]
   ];
 }
-const TG_PRICES = '💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 36৳\n115💎 — 76৳\n240💎 — 155৳\n610💎 — 395৳\n1240💎 — 790৳\n\nWeekly — 152৳\nMonthly — 765৳\nWeekly Lite — 42৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nবটেই অর্ডার করতে নিচের বাটনে চাপ দিন 👇\nFree Fire UID-র নাম চেক করতেও নিচে বাটন আছে 🔍';
+const TG_PRICES = '💎 Zamidar TopUp প্রাইস লিস্ট\n\nUID TopUp BD:\n25💎 — 22৳\n50💎 — 40৳\n115💎 — 79৳\n240💎 — 158৳\n610💎 — 400৳\n1240💎 — 800৳\n\nWeekly — 158৳\nMonthly — 790৳\nWeekly Lite — 45৳\n\nPUBG Mobile UC:\n60 UC — 124৳\n325 UC — 620৳\n660 UC — 1240৳\n\nবটেই অর্ডার করতে নিচের বাটনে চাপ দিন 👇\nFree Fire UID-র নাম চেক করতেও নিচে বাটন আছে 🔍';
 
 // One in-progress bot order per chat. Memory only: a server restart just
 // means the customer taps "অর্ডার করুন" again; placed orders are in the
