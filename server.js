@@ -78,7 +78,7 @@ const IMAGES = {
 const IMG_KEYS = Object.keys(IMAGES);
 
 const TEXTS = [
-  { id: 'siteName', label: 'Website name', def: 'Nickname', max: 40 },
+  { id: 'siteName', label: 'Website name', def: 'Zamidar TopUp', max: 40 },
   { id: 'sec1', label: 'Home section title (top)', def: 'FREE FIRE TOPUP', max: 60, wrap: ['<em>', '</em>'] },
   { id: 'pop', label: 'Popup message', def: 'সবথেকে কম দামে টপ করার জন্য সেরা ওয়েবসাইট\n১০০% বিশ্বস্ত ও দ্রুত ডেলিভারিতে\nঅর্ডার করুন নিশ্চিন্তে 🥰', max: 400, multi: true },
   { id: 'hours', label: 'Support hours', def: 'সকাল ৮টা থেকে রাত ১২টা', max: 60 },
@@ -190,7 +190,7 @@ function loadLocal() {
     if (Object.keys(pr).length) config.prod = pr;
     if (j.texts && typeof j.texts === 'object') {
       const tx = {};
-      TEXTS.forEach(function (t) { if (typeof j.texts[t.id] === 'string' && j.texts[t.id].trim()) tx[t.id] = j.texts[t.id].trim().slice(0, t.max); });
+      TEXTS.forEach(function (t) { if (typeof j.texts[t.id] === 'string' && j.texts[t.id].trim() && !(t.id === 'siteName' && j.texts[t.id].trim() === 'Nickname')) tx[t.id] = j.texts[t.id].trim().slice(0, t.max); });
       if (Object.keys(tx).length) config.texts = tx;
     }
     if (j.banners) {
@@ -439,9 +439,9 @@ function applyTexts(html, inj) {
   const T = config.texts || {};
   if (T.siteName) {
     const v = esc(T.siteName);
-    html = html.split('<title>Nickname</title>').join('<title>' + v + '</title>')
-      .split('data-site-name>Nickname<').join('data-site-name>' + v + '<')
-      .split('alt="Nickname"').join('alt="' + v + '"')
+    html = html.split('<title>Zamidar TopUp - Free Fire Diamond Top Up Bangladesh</title>').join('<title>' + v + ' - Free Fire Diamond Top Up Bangladesh</title>')
+      .split('>Zamidar TopUp<').join('>' + v + '<')
+      .split('alt="Zamidar TopUp"').join('alt="' + v + '"')
       .split("(typeof website_name !== 'undefined'").join("(window.__SITE ? window.__SITE : typeof website_name !== 'undefined'");
     inj.push('window.__SITE = ' + jsStr(T.siteName) + ';');
   }
